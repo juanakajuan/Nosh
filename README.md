@@ -30,3 +30,10 @@ Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to
 - `NoshWidget/`: Home Screen and Lock Screen widgets, and the Control Center scan button.
 
 Colors live in `Nosh/Design/Theme.swift`. Neutrals have zero saturation. Color is only for macros and state.
+
+## License
+
+The code is under the [MIT License](LICENSE). Two things in this repository are not covered by it:
+
+- The food data comes from USDA FoodData Central and NYC Health MenuStat. Products looked up online come from Open Food Facts under the Open Database License.
+- `.claude/skills/impeccable` is [Impeccable](https://github.com/pbakaus/impeccable), under its own Apache 2.0 license.
