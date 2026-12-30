@@ -321,6 +321,27 @@ def detect_nutrient_map(zf: zipfile.ZipFile, label: str) -> dict[str, str]:
     return id_map
 
 
+def load_nutrients(zf: zipfile.ZipFile, nmap: dict[str, str]) -> dict[str, dict[str, float]]:
+    nutrients: dict[str, dict[str, float]] = defaultdict(dict)
+    with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
+        # Resolve columns once. Most rows describe nutrients we don't use.
+        reader = csv.reader(io.TextIOWrapper(f, "utf-8-sig"))
+        header = next(reader)
+        nutrient = header.index("nutrient_id")
+        amount = header.index("amount")
+        food = header.index("fdc_id")
+        for row in reader:
+            if not row:
+                continue
+            canon = nmap.get(row[nutrient].strip())
+            if not canon or len(row) <= amount:
+                continue
+            value = parse_float(row[amount])
+            if value is not None and value >= 0:
+                nutrients[row[food].strip()][canon] = value
+    return nutrients
+
+
 def portion_priority(label: str, is_qns_match: bool) -> tuple:
     ll = label.lower().strip()
     is_cubic = "cubic inch" in ll or "cu in" in ll or "cubic foot" in ll
@@ -508,17 +529,7 @@ def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
                 if cnum in wweia_desc:
                     fdc_to_cat[r["fdc_id"].strip()] = wweia_desc[cnum]
 
-        # Nutrients
-        nutrients: dict[str, dict[str, float]] = defaultdict(dict)
-        with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
-            for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
-                canon = nmap.get(r["nutrient_id"].strip())
-                if not canon:
-                    continue
-                val = parse_float(r.get("amount"))
-                if val is None or val < 0:
-                    continue
-                nutrients[r["fdc_id"].strip()][canon] = val
+        nutrients = load_nutrients(zf, nmap)
 
         # Portions
         portions: dict[str, list[tuple[str, float]]] = defaultdict(list)
@@ -629,17 +640,7 @@ def load_sr_legacy(
             for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
                 units[r["id"].strip()] = tidy_ws(r["name"])
 
-        # Nutrients
-        nutrients: dict[str, dict[str, float]] = defaultdict(dict)
-        with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
-            for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
-                canon = nmap.get(r["nutrient_id"].strip())
-                if not canon:
-                    continue
-                val = parse_float(r.get("amount"))
-                if val is None or val < 0:
-                    continue
-                nutrients[r["fdc_id"].strip()][canon] = val
+        nutrients = load_nutrients(zf, nmap)
 
         # Portions
         portions: dict[str, list[tuple[str, float]]] = defaultdict(list)
