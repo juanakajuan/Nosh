@@ -6,8 +6,8 @@ A food diary for iPhone. It tracks food and nothing else: no weight, no exercise
 
 Needs Xcode 26 or later and XcodeGen (`brew install xcodegen`).
 
-1. `xcodegen`
-2. Open `Nosh.xcodeproj` and choose your team under Signing for both `Nosh` and `NoshWidget`.
+1. Create `Local.xcconfig` with the line `DEVELOPMENT_TEAM = YOURTEAMID`, and change the `app.nosh.ios` bundle and group IDs to your own.
+2. Run `xcodegen`, then open `Nosh.xcodeproj`.
 3. Run on your iPhone. The barcode camera does not work in the simulator, where you type the number instead.
 
 `tools/build.sh [simulator id]` builds from the terminal. `swift test --package-path NoshCore` runs the tests.

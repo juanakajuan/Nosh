@@ -1,0 +1,2 @@
+// Put DEVELOPMENT_TEAM = YOURTEAMID in Local.xcconfig, which git ignores.
+#include? "Local.xcconfig"

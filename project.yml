@@ -4,6 +4,9 @@ options:
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "26.0"
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
