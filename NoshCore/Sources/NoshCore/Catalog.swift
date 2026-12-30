@@ -5,6 +5,13 @@ public struct Restaurant: Hashable, Sendable, Identifiable {
   public let name: String
   public let itemCount: Int
   public var id: String { name }
+  fileprivate let searchName: String
+
+  init(name: String, itemCount: Int) {
+    self.name = name
+    self.itemCount = itemCount
+    searchName = SearchText.words(name).joined()
+  }
 }
 
 public struct SearchResults: Sendable {
@@ -38,7 +45,7 @@ public actor Catalog {
     }
     restaurants = list
     var keys: [String: Restaurant] = [:]
-    for r in list { keys[SearchText.words(r.name).joined()] = r }
+    for r in list { keys[r.searchName] = r }
     let aliases = [
       "cfa": "Chick-fil-A", "chickfila": "Chick-fil-A", "chickfilet": "Chick-fil-A", "mcd": "McDonald's",
       "mcds": "McDonald's", "bk": "Burger King", "dunkindonuts": "Dunkin'", "innout": "In-N-Out Burger",
@@ -52,6 +59,12 @@ public actor Catalog {
   }
 
   deinit { sqlite3_close_v2(db) }
+
+  public nonisolated func restaurants(matching text: String) -> [Restaurant] {
+    guard !text.isEmpty else { return restaurants }
+    let query = SearchText.words(text).joined()
+    return restaurants.filter { $0.searchName.contains(query) }
+  }
 
   /// Finds a chain named anywhere in the text and returns the words left over.
   public nonisolated func splitRestaurant(_ text: String) -> (restaurant: Restaurant, rest: String)? {
