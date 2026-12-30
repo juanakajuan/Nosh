@@ -17,14 +17,8 @@ struct LibraryView: View {
   var body: some View {
     NavigationStack {
       List {
-        ScrollView(.horizontal) {
-          HStack(spacing: 8) {
-            ForEach(Shelf.allCases) { item in
-              Button(item.rawValue) { withAnimation(.snappy) { shelf = item } }.buttonStyle(ChipButton(selected: shelf == item))
-                .accessibilityAddTraits(shelf == item ? .isSelected : [])
-            }
-          }.padding(.horizontal, Metric.gutter).padding(.vertical, 10)
-        }.scrollIndicators(.hidden).row(.hidden, gutter: 0)
+        Picker("Shelf", selection: $shelf) { ForEach(Shelf.allCases) { Text($0.rawValue).tag($0) } }
+          .pickerStyle(.segmented).padding(.vertical, 10).row(.hidden)
         content
       }
       .plainRows()

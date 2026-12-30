@@ -16,7 +16,9 @@ struct LogRequest: Identifiable {
   var day: Day = .today
   var request: LogRequest?
   var undo: UndoNotice?
-  var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals"); updateWidget() } }
+  var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals"); goalsAreSet = true; updateWidget() } }
+  /// False until the person changes a goal, while the numbers are only a placeholder.
+  private(set) var goalsAreSet: Bool
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
   var usdaKey: String { didSet { defaults.set(usdaKey, forKey: "usdaKey") } }
   private let defaults: UserDefaults
@@ -41,6 +43,7 @@ struct LogRequest: Identifiable {
     catalog = try Catalog(url: Bundle.main.url(forResource: "catalog", withExtension: "sqlite")!)
     defaults = demo ? UserDefaults(suiteName: "demo")! : .standard
     goals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) } ?? Goals()
+    goalsAreSet = defaults.data(forKey: "goals") != nil
     appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
     usdaKey = defaults.string(forKey: "usdaKey") ?? ""
     store.onChange = { [weak self] in self?.updateWidget() }

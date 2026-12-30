@@ -7,7 +7,12 @@ import UserNotifications
   @State private var failure: String?
   private let reminderTaps = ReminderDelegate()
 
-  init() { UNUserNotificationCenter.current().delegate = reminderTaps }
+  init() {
+    UNUserNotificationCenter.current().delegate = reminderTaps
+    // The system's segmented gray leans blue. These keep it neutral.
+    UISegmentedControl.appearance().backgroundColor = UIColor(named: "Surface")
+    UISegmentedControl.appearance().selectedSegmentTintColor = UIColor(named: "Segment")
+  }
 
   var body: some Scene {
     WindowGroup {

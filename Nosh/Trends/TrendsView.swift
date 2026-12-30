@@ -11,12 +11,9 @@ struct TrendsView: View {
     let trend = Trend(days: app.store.logs(Day.today.trailing(span)))
     NavigationStack {
       List {
-        HStack(spacing: 8) {
-          ForEach([7, 30, 90], id: \.self) { days in
-            Button("\(days) days") { withAnimation(.snappy) { span = days; picked = nil } }.buttonStyle(ChipButton(selected: span == days))
-              .accessibilityAddTraits(span == days ? .isSelected : [])
-          }
-        }.padding(.vertical, 10).row(.hidden)
+        Picker("Period", selection: $span) { ForEach([7, 30, 90], id: \.self) { Text("\($0) days").tag($0) } }
+          .pickerStyle(.segmented).padding(.vertical, 10).row(.hidden)
+          .onChange(of: span) { picked = nil }
         if trend.logged.isEmpty {
           Text("Log a day and your averages show up here.").foregroundStyle(Color.inkSecondary).padding(.vertical, 20).row(.hidden)
         } else {
@@ -46,7 +43,7 @@ struct TrendsView: View {
     let shown = picked.flatMap { date in trend.days.first { $0.day == Day(date) } }
     return HStack(alignment: .bottom) {
       VStack(alignment: .leading, spacing: 2) {
-        Text((shown?.total.calories ?? trend.average.calories).whole).font(.hero).kerning(-2).contentTransition(.numericText())
+        Text((shown?.total.calories ?? trend.average.calories).whole).hero().contentTransition(.numericText())
         Text(shown.map { $0.day.date.formatted(.dateTime.weekday(.wide).month().day()) } ?? "average calories a day").font(.subheadline).foregroundStyle(Color.inkSecondary)
       }
       Spacer()

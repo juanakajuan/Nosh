@@ -86,11 +86,11 @@ struct ScannerView: View {
         Text("No database has this barcode").font(.headline)
         Text("Add it once and it will scan from then on.").font(.subheadline).foregroundStyle(Color.inkSecondary)
         Button("Add this food") { creating = code }.buttonStyle(PrimaryButton())
-        Button("Scan another") { reset() }.frame(maxWidth: .infinity, minHeight: 36)
+        Button("Scan another") { reset() }.frame(maxWidth: .infinity, minHeight: Metric.tap)
       case .offline(let code):
         Text("Could not reach the food databases").font(.headline)
         Button("Try again") { look(code) }.buttonStyle(PrimaryButton())
-        Button("Scan another") { reset() }.frame(maxWidth: .infinity, minHeight: 36)
+        Button("Scan another") { reset() }.frame(maxWidth: .infinity, minHeight: Metric.tap)
       }
     }
     .padding(20).background(Color.canvas, in: .rect(cornerRadius: 24)).padding(.horizontal, 10).padding(.bottom, 8)

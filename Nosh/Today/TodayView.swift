@@ -15,6 +15,13 @@ struct TodayView: View {
         WeekStrip().row(.hidden, gutter: 0)
         NavigationLink { DayNutritionView(log: log) } label: { DaySummary(log: log) }
           .navigationLinkIndicatorVisibility(.hidden).row(.hidden)
+        if !app.goalsAreSet {
+          HStack {
+            Text("\(app.goals.calories.whole) is only a starting goal.").font(.subheadline).foregroundStyle(Color.inkSecondary)
+            Spacer()
+            Button("Set yours") { showSettings = true }.buttonStyle(ChipButton())
+          }.padding(.bottom, 8).row(.hidden)
+        }
         ForEach(Meal.allCases) { meal in
           MealSection(meal: meal, entries: log.entries(in: meal), editing: $editing, savingMeal: $savingMeal)
         }
@@ -59,33 +66,20 @@ private struct DaySummary: View {
     let left = app.goals.calories - log.total.calories
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(abs(left).whole).font(.hero).kerning(-2)
+        Text(abs(left).whole).hero()
           .foregroundStyle(left < 0 ? Color.over : .ink)
           .contentTransition(.numericText(value: left)).animation(.snappy, value: left)
-          .minimumScaleFactor(0.6).lineLimit(1)
         Text("calories \(left < 0 ? "over" : "left"), \(log.total.calories.whole) of \(app.goals.calories.whole) eaten")
           .font(.subheadline).foregroundStyle(Color.inkSecondary)
       }
       EnergyBar(nutrients: log.total, goal: app.goals.calories)
-      HStack(alignment: .top, spacing: 12) {
-        ForEach(Macro.allCases) { macro in
-          VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-              Circle().fill(macro.tint).frame(width: 7, height: 7)
-              Text(macro.name).font(.footnote).foregroundStyle(Color.inkSecondary)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-              Text(macro.grams(in: log.total).whole).font(.figure)
-              Text("/\(app.goals[macro].whole)g").font(.numberSmall).foregroundStyle(Color.inkSecondary)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
+      MacroColumns(nutrients: log.total, goals: app.goals)
     }
     .padding(.top, 12).padding(.bottom, 20)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      "\(abs(left).whole) calories \(left < 0 ? "over" : "left"). \(log.total.calories.whole) of \(app.goals.calories.whole) eaten. "
+        + Macro.allCases.map { "\($0.name) \($0.grams(in: log.total).whole) of \(app.goals[$0].whole) grams" }.joined(separator: ", "))
     .accessibilityHint("Shows all nutrients")
   }
 }
@@ -202,7 +196,7 @@ private struct WeekStrip: View {
     }
     .scrollTargetBehavior(.paging).scrollPosition(id: $week).scrollIndicators(.hidden)
     .defaultScrollAnchor(.trailing)
-    .frame(height: 68)
+    .frame(height: 76).dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
   private func cell(_ day: Day) -> some View {
@@ -212,7 +206,7 @@ private struct WeekStrip: View {
       VStack(spacing: 6) {
         Text(day.date.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(Color.inkSecondary)
         Text("\(day.key % 100)").font(.system(.subheadline, design: .monospaced, weight: selected ? .bold : .regular))
-          .foregroundStyle(day > .today ? Color.inkTertiary : .ink)
+          .foregroundStyle(day > .today ? Color.inkSecondary : .ink)
         Capsule().fill(Color.raised).frame(width: 22, height: 4)
           .overlay(alignment: .leading) { Capsule().fill(Color.ink).frame(width: 22 * filled) }
       }

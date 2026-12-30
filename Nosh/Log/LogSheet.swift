@@ -116,11 +116,11 @@ struct FoodPicker: View {
     }
     if usual.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
-        Text("Type it the way you'd say it").font(.headline)
+        Text("Type it the way you would say it").font(.headline)
         ForEach(["chick-fil-a sandwich, fries and a coke", "2 eggs, toast, coffee", "150g chicken breast"], id: \.self) { example in
           Button { text = example } label: {
-            Text(example).font(.system(.subheadline, design: .monospaced)).foregroundStyle(Color.inkSecondary)
-              .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            Text(example).foregroundStyle(Color.inkSecondary)
+              .frame(maxWidth: .infinity, minHeight: Metric.tap, alignment: .leading)
           }.buttonStyle(.plain)
         }
       }
@@ -239,7 +239,7 @@ struct FoodPicker: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       HStack(spacing: 0) {
-        TextField("Food, restaurant or a whole meal", text: $text)
+        TextField("Food, restaurant or a whole meal", text: $text, prompt: Text("Food, restaurant or meal").foregroundStyle(Color.inkSecondary))
           .focused($focused).submitLabel(.search).autocorrectionDisabled()
           .padding(.leading, 16).frame(minHeight: 50)
         if text.isEmpty {

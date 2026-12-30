@@ -25,20 +25,10 @@ struct FoodDetailView: View {
 
       VStack(alignment: .leading, spacing: 14) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(n.calories.whole).font(.hero).kerning(-2).contentTransition(.numericText(value: n.calories)).animation(.snappy, value: n.calories)
+          Text(n.calories.whole).hero().contentTransition(.numericText(value: n.calories)).animation(.snappy, value: n.calories)
           Text("calories").foregroundStyle(Color.inkSecondary)
         }
-        HStack {
-          ForEach(Macro.allCases) { macro in
-            VStack(alignment: .leading, spacing: 3) {
-              HStack(spacing: 6) {
-                Circle().fill(macro.tint).frame(width: 7, height: 7)
-                Text(macro.name).font(.footnote).foregroundStyle(Color.inkSecondary)
-              }
-              Text("\(macro.grams(in: n).short)g").font(.figure)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }
+        MacroColumns(nutrients: n)
       }
       .padding(.bottom, 18).row(.hidden)
 

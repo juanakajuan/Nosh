@@ -18,7 +18,6 @@ extension ShapeStyle where Self == Color {
 }
 
 extension Font {
-  static let hero = Font.system(size: 60, weight: .semibold, design: .monospaced)
   static let figure = Font.system(.title2, design: .monospaced, weight: .semibold)
   static let number = Font.system(.subheadline, design: .monospaced, weight: .medium)
   static let numberSmall = Font.system(.caption, design: .monospaced)
@@ -59,6 +58,46 @@ extension Day {
   var subtitle: String { date.formatted(.dateTime.month(.wide).day()) }
 }
 
+/// The one large number on a screen. It grows with the reader's text size.
+private struct Hero: ViewModifier {
+  @ScaledMetric(relativeTo: .largeTitle) private var size = 60.0
+  func body(content: Content) -> some View {
+    content.font(.system(size: min(size, 96), weight: .semibold, design: .monospaced)).kerning(-2)
+      .lineLimit(1).minimumScaleFactor(0.5)
+  }
+}
+
+/// The three macros, side by side, or stacked when the text is too large for columns.
+struct MacroColumns: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let nutrients: Nutrients
+  var goals: Goals?
+
+  var body: some View {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+    layout {
+      ForEach(Macro.allCases) { macro in
+        let grams = macro.grams(in: nutrients)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            Circle().fill(macro.tint).frame(width: 7, height: 7)
+            Text(macro.name).font(.footnote).foregroundStyle(Color.inkSecondary)
+          }
+          HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(goals == nil ? "\(grams.short)g" : grams.whole).font(.figure)
+            if let goals { Text("/\(goals[macro].whole)g").font(.numberSmall).foregroundStyle(Color.inkSecondary) }
+          }
+          .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(macro.name), \(grams.whole)\(goals.map { " of \($0[macro].whole)" } ?? "") grams")
+      }
+    }
+  }
+}
+
 struct PrimaryButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   func makeBody(configuration: Configuration) -> some View {
@@ -75,12 +114,12 @@ struct ChipButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.subheadline.weight(.medium))
-      .padding(.horizontal, 14)
+      .padding(.horizontal, 14).padding(.vertical, 8)
       .frame(minHeight: 36)
       .foregroundStyle(selected ? Color.canvas : .ink)
       .background(selected ? Color.ink : .raised, in: .capsule)
       .opacity(configuration.isPressed ? 0.7 : 1)
-      .contentShape(.rect)
+      .frame(minHeight: Metric.tap).contentShape(.rect)
   }
 }
 
@@ -94,6 +133,7 @@ struct SectionLabel: View {
 }
 
 extension View {
+  func hero() -> some View { modifier(Hero()) }
   /// The one list look: no system backgrounds, hairline separators, a shared gutter.
   func plainRows() -> some View {
     listStyle(.plain).scrollContentBackground(.hidden).background(Color.canvas)

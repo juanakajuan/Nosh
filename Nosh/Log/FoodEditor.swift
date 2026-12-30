@@ -162,7 +162,7 @@ struct QuickAddView: View {
     NavigationStack {
       List {
         TextField(fromMacros > 0 ? fromMacros.whole : "0", value: $calories, format: .number.precision(.fractionLength(0)))
-          .keyboardType(.numberPad).font(.hero).kerning(-2).focused($focused).row(.hidden)
+          .keyboardType(.numberPad).hero().focused($focused).row(.hidden)
         Text("calories").foregroundStyle(Color.inkSecondary).padding(.bottom, 12).row(.hidden)
         NumberRow(title: "Protein", unit: "g", value: $protein)
         NumberRow(title: "Carbs", unit: "g", value: $carbs)

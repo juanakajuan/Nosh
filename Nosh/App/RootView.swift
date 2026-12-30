@@ -54,6 +54,6 @@ struct LogBar: View {
       }
       .accessibilityLabel("Scan barcode")
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxLarge)
   }
 }
