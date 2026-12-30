@@ -146,6 +146,7 @@ struct FoodEditor: View {
 }
 
 struct QuickAddView: View {
+  @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   let session: LogSession
   @State private var name = ""
@@ -157,6 +158,9 @@ struct QuickAddView: View {
 
   private var fromMacros: Double { (protein ?? 0) * 4 + (carbs ?? 0) * 4 + (fat ?? 0) * 9 }
   private var total: Double { calories ?? fromMacros }
+  private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+  private var isValid: Bool { total > 0 && total < 20_000 }
+  private var nutrients: Nutrients { Nutrients(calories: total, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0) }
 
   var body: some View {
     NavigationStack {
@@ -168,20 +172,46 @@ struct QuickAddView: View {
         NumberRow(title: "Carbs", unit: "g", value: $carbs)
         NumberRow(title: "Fat", unit: "g", value: $fat)
         TextField("Name (optional)", text: $name).frame(minHeight: 48).row()
+        Section {
+          HStack(spacing: 8) {
+            Button("Save as food", systemImage: "carrot") { saveFood() }
+            Button("Save as meal", systemImage: "fork.knife") { saveMeal() }
+          }
+          .buttonStyle(ChipButton()).disabled(!isValid || trimmedName.isEmpty).row(.hidden)
+        } header: { SectionLabel("Name it to save it for next time") }
       }
       .plainRows()
       .safeAreaInset(edge: .bottom) {
         Button("Add to \(session.meal.name)") {
-          let food = Food.quick(name: name, nutrients: Nutrients(calories: total, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0))
+          let food = Food.quick(name: name, nutrients: nutrients)
           session.add([FoodLine(food: food)], key: food.id)
           dismiss()
         }
-        .buttonStyle(PrimaryButton()).disabled(!(total > 0 && total < 20_000))
+        .buttonStyle(PrimaryButton()).disabled(!isValid)
         .padding(.horizontal, Metric.gutter).padding(.vertical, 10).background(Color.canvas)
       }
       .navigationTitle("Quick add").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
       .onAppear { focused = true }
     }
+  }
+
+  /// Keeps the macros as one of their own foods, so it shows in search, Favorites and Your usual.
+  private func saveFood() {
+    let food = Food(
+      id: "custom:\(UUID().uuidString)", source: .custom, name: trimmedName, base: nutrients,
+      servings: [Serving(label: "1 serving", scale: 1)])
+    app.store.saveCustom(food)
+    session.add([FoodLine(food: food)], key: food.id)
+    dismiss()
+  }
+
+  /// Keeps the macros as a one-food meal in Saved meals and recipes.
+  private func saveMeal() {
+    let food = Food.quick(name: trimmedName, nutrients: nutrients)
+    let dish = Dish(kind: .meal, name: trimmedName, lines: [FoodLine(food: food)])
+    app.store.save(dish)
+    session.add(dish.logLines, key: dish.id.uuidString)
+    dismiss()
   }
 }
