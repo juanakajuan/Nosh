@@ -88,7 +88,7 @@ struct FoodPicker: View {
       }
       .buttonStyle(ChipButton()).padding(.horizontal, Metric.gutter).padding(.vertical, 10)
     }
-    .scrollIndicators(.hidden).row(.hidden).listRowInsets(EdgeInsets())
+    .scrollIndicators(.hidden).row(.hidden, gutter: 0)
 
     if session.isDiary {
       let previous = app.store.log(session.day.adding(-1)).entries(in: session.meal)

@@ -43,7 +43,7 @@ let catalog = try! Catalog(
 
   @Test func dictatedOrderPicksOrdinaryItems() async {
     let order = await catalog.breakdown("a chick-fil-a sandwich with fries and a drink")
-    #expect(order.map(\.line.food.name) == ["Chick Fil a Chicken Sandwich", "Waffle Potato Fries, Medium", "Coca Cola, Medium"])
+    #expect(order.map(\.line.food.name) == ["Chicken Sandwich", "Waffle Potato Fries, Medium", "Coca Cola, Medium"])
   }
 
   @Test func genericWordsPreferGenericFoods() async {

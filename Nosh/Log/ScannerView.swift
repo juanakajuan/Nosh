@@ -144,7 +144,8 @@ struct LabelScanView: View {
       VStack(spacing: 14) {
         Text(reading ? "Reading the label" : "Fit the whole nutrition label in view").foregroundStyle(Color.inkSecondary)
         HStack(spacing: 10) {
-          PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "photo").frame(width: 52, height: 52).background(Color.raised, in: .rect(cornerRadius: 14)) }
+          PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "photo").frame(width: 52, height: 52) }
+            .background(Color.raised, in: .rect(cornerRadius: 14))
             .accessibilityLabel("Choose a photo")
           if DataScannerViewController.isSupported {
             Button { reading = true; capture += 1 } label: { if reading { ProgressView().tint(Color.canvas) } else { Text("Read label") } }

@@ -137,7 +137,6 @@ public actor Catalog {
     var score = coverage * 2 + min(focus, 1) + starts * 0.6 + rank * 1.6
     if food.brand != nil {
       if !inChain { score -= 0.8 }
-      if own.count < full.count { score += 0.15 }
       if name.contains("medium") || name.contains("regular") { score += 0.2 }
       if name.contains("deluxe") && !words.contains("deluxe") { score -= 0.1 }
       if name.contains("kids") && !words.contains("kids") { score -= 0.5 }
@@ -169,13 +168,26 @@ public actor Catalog {
   private static func number(_ row: OpaquePointer, _ i: Int32) -> Double? {
     sqlite3_column_type(row, i) == SQLITE_NULL ? nil : sqlite3_column_double(row, i)
   }
+  /// USDA writes "NFS" for "not further specified", which means nothing to a person logging lunch.
+  private static func plain(_ text: String) -> String {
+    text.replacing(/,? ?\(?\bNFS\b\)?/, with: "").trimmingCharacters(in: .whitespaces)
+  }
+  /// "Chick Fil a Chicken Sandwich" from Chick-fil-A reads as "Chicken Sandwich".
+  private static func title(_ name: String, brand: String?) -> String {
+    guard let brand else { return name }
+    let prefix = SearchText.words(brand)
+    let words = name.split(separator: " ")
+    guard words.count > prefix.count, SearchText.words(words.prefix(prefix.count).joined(separator: " ")) == prefix else { return name }
+    return words.dropFirst(prefix.count).joined(separator: " ")
+  }
   private static func food(_ row: OpaquePointer) -> Food? {
     guard let key = text(row, 0), let source = text(row, 1).flatMap(FoodSource.init), let name = text(row, 2) else {
       return nil
     }
-    let servings = text(row, 15).flatMap { try? JSONDecoder().decode([Serving].self, from: Data($0.utf8)) } ?? []
+    var servings = text(row, 15).flatMap { try? JSONDecoder().decode([Serving].self, from: Data($0.utf8)) } ?? []
+    for i in servings.indices { servings[i].label = plain(servings[i].label) }
     return Food(
-      id: key, source: source, name: name, brand: text(row, 3), category: text(row, 4),
+      id: key, source: source, name: title(plain(name), brand: text(row, 3)), brand: text(row, 3), category: text(row, 4),
       base: Nutrients(
         calories: number(row, 5) ?? 0, protein: number(row, 6) ?? 0, carbs: number(row, 7) ?? 0,
         fat: number(row, 8) ?? 0, fiber: number(row, 9), sugar: number(row, 10), saturatedFat: number(row, 11),

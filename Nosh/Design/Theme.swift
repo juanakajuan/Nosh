@@ -99,9 +99,9 @@ extension View {
     listStyle(.plain).scrollContentBackground(.hidden).background(Color.canvas)
       .environment(\.defaultMinListRowHeight, 1)
   }
-  func row(_ separator: Visibility = .visible) -> some View {
+  func row(_ separator: Visibility = .visible, gutter: CGFloat = Metric.gutter) -> some View {
     listRowBackground(Color.canvas)
-      .listRowInsets(EdgeInsets(top: 0, leading: Metric.gutter, bottom: 0, trailing: Metric.gutter))
+      .listRowInsets(EdgeInsets(top: 0, leading: gutter, bottom: 0, trailing: gutter))
       .listRowSeparator(separator)
       .listRowSeparatorTint(.line)
       .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }

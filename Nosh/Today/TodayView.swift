@@ -12,7 +12,7 @@ struct TodayView: View {
     let log = app.store.log(app.day)
     NavigationStack {
       List {
-        WeekStrip().row(.hidden).listRowInsets(EdgeInsets())
+        WeekStrip().row(.hidden, gutter: 0)
         NavigationLink { DayNutritionView(log: log) } label: { DaySummary(log: log) }
           .navigationLinkIndicatorVisibility(.hidden).row(.hidden)
         ForEach(Meal.allCases) { meal in
