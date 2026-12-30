@@ -10,6 +10,8 @@ Needs Xcode 26 or later and XcodeGen (`brew install xcodegen`).
 2. Run `xcodegen`, then open `Nosh.xcodeproj`.
 3. Run on your iPhone. The barcode camera does not work in the simulator, where you type the number instead.
 
+Once it is set up, `scripts/deploy.sh ios` builds, installs and opens it on your paired iPhone.
+
 `tools/build.sh [simulator id]` builds from the terminal. `swift test --package-path NoshCore` runs the tests.
 Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to open a screen.
 
