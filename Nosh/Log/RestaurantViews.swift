@@ -10,11 +10,12 @@ struct RestaurantListView: View {
     }
     List(shown) { restaurant in
       NavigationLink(value: LogRoute.menu(restaurant)) {
-        HStack {
+        HStack(spacing: 12) {
+          RestaurantMark(name: restaurant.name)
           Text(restaurant.name)
           Spacer()
           Text("\(restaurant.itemCount)").font(.numberSmall).foregroundStyle(Color.inkSecondary)
-        }.frame(minHeight: 48)
+        }.frame(minHeight: 52)
       }.row()
     }
     .plainRows()
@@ -48,6 +49,14 @@ struct RestaurantMenuView: View {
     .plainRows()
     .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search the menu")
     .navigationTitle(restaurant.name).navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        HStack(spacing: 8) {
+          RestaurantMark(name: restaurant.name, size: 24)
+          Text(restaurant.name).font(.headline)
+        }
+      }
+    }
     .navigationDestination(item: $opened) { FoodDetailView(line: $0, purpose: .add(session)) }
     .task { menu = await app.catalog.menu(restaurant.name) }
     .task(id: text) { found = await app.catalog.search(text, in: restaurant.name, limit: 60).foods }

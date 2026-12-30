@@ -97,7 +97,7 @@ struct FoodPicker: View {
           AddRow(
             title: "Same \(session.meal.name) as the day before",
             detail: previous.map(\.line.food.name).formatted(.list(type: .and)),
-            calories: previous.map(\.nutrients).total().calories, isAdded: session.isAdded("previous"),
+            calories: previous.map(\.nutrients).total().calories, isAdded: session.isAdded("previous"), emoji: "🍱",
             add: { session.toggle(previous.map(\.line), key: "previous") }, open: nil)
         }
       }
@@ -149,7 +149,11 @@ struct FoodPicker: View {
     }
     if let restaurant = results.restaurant {
       NavigationLink(value: LogRoute.menu(restaurant)) {
-        Label("\(restaurant.name) menu", systemImage: "storefront").frame(minHeight: 52)
+        HStack(spacing: 12) {
+          RestaurantMark(name: restaurant.name)
+          Text("\(restaurant.name) menu")
+          Spacer()
+        }.frame(minHeight: 52)
       }.row()
     }
     let known = order.count > 1 ? [] : app.store.searchKnown(query)
@@ -194,6 +198,7 @@ struct FoodPicker: View {
     AddRow(
       title: dish.name, detail: dish.kind == .meal ? "Meal, \(dish.lines.count) foods" : "Recipe, 1 serving",
       calories: dish.logLines.map(\.nutrients).total().calories, isAdded: session.isAdded(dish.id.uuidString),
+      emoji: FoodGlyph.emoji(for: dish),
       add: { session.toggle(dish.logLines, key: dish.id.uuidString) },
       open: dish.kind == .recipe ? { path.append(.food(app.store.line(for: dish.asFood))) } : nil)
   }
@@ -287,14 +292,18 @@ struct AddRow: View {
   let detail: String
   let calories: Double
   let isAdded: Bool
+  let emoji: String
+  let brand: String?
   let add: () -> Void
   let open: (() -> Void)?
 
-  init(title: String, detail: String, calories: Double, isAdded: Bool, add: @escaping () -> Void, open: (() -> Void)?) {
+  init(title: String, detail: String, calories: Double, isAdded: Bool, emoji: String = "🍽️", brand: String? = nil, add: @escaping () -> Void, open: (() -> Void)?) {
     self.title = title
     self.detail = detail
     self.calories = calories
     self.isAdded = isAdded
+    self.emoji = emoji
+    self.brand = brand
     self.add = add
     self.open = open
   }
@@ -302,13 +311,15 @@ struct AddRow: View {
   init(line: FoodLine, isAdded: Bool, add: @escaping () -> Void, open: @escaping () -> Void) {
     self.init(
       title: line.food.name, detail: [line.food.brand, line.portion.text].compactMap(\.self).joined(separator: ", "),
-      calories: line.nutrients.calories, isAdded: isAdded, add: add, open: open)
+      calories: line.nutrients.calories, isAdded: isAdded, emoji: FoodGlyph.emoji(for: line.food),
+      brand: line.food.source == .restaurant ? line.food.brand : nil, add: add, open: open)
   }
 
   var body: some View {
     HStack(spacing: 4) {
       Button(action: open ?? add) {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(spacing: 12) {
+          FoodRowIcon(emoji: emoji, brand: brand)
           VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.item).lineLimit(2)
             Text(detail).font(.detail).foregroundStyle(Color.inkSecondary).lineLimit(1)
@@ -316,7 +327,7 @@ struct AddRow: View {
           Spacer(minLength: 4)
           Text(calories.whole).font(.number)
         }
-        .padding(.vertical, 10).contentShape(.rect)
+        .padding(.vertical, 8).contentShape(.rect)
       }
       .accessibilityHint(open == nil ? "" : "Change the amount")
       Button(action: add) {

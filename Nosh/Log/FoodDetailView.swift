@@ -17,9 +17,12 @@ struct FoodDetailView: View {
   var body: some View {
     let n = line.nutrients
     List {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(line.food.name).font(.title2.weight(.semibold))
-        if let brand = line.food.brand { Text(brand).foregroundStyle(Color.inkSecondary) }
+      HStack(spacing: 14) {
+        FoodRowIcon(line.food, size: 48)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(line.food.name).font(.title2.weight(.semibold))
+          if let brand = line.food.brand { Text(brand).foregroundStyle(Color.inkSecondary) }
+        }
       }
       .padding(.vertical, 8).row(.hidden)
 

@@ -68,7 +68,8 @@ struct LibraryView: View {
     if list.isEmpty { empty(hint, action) { dish = Dish(kind: kind, servings: kind == .recipe ? 4 : 1) } }
     ForEach(list) { item in
       Button { dish = item } label: {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 12) {
+          FoodIcon(dish: item)
           VStack(alignment: .leading, spacing: 5) {
             Text(item.name)
             Text(kind == .meal ? item.lines.map(\.food.name).formatted(.list(type: .and)) : "Makes \(item.servings.short), \(item.lines.count) ingredients")

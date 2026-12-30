@@ -156,7 +156,8 @@ private struct MealSection: View {
 struct LineLabel: View {
   let line: FoodLine
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
+    HStack(spacing: 12) {
+      FoodRowIcon(line.food)
       VStack(alignment: .leading, spacing: 2) {
         Text(line.food.name).font(.item).lineLimit(2)
         Text([line.food.brand, line.portion.text].compactMap(\.self).joined(separator: ", "))
@@ -165,7 +166,7 @@ struct LineLabel: View {
       Spacer(minLength: 8)
       Text(line.nutrients.calories.whole).font(.number)
     }
-    .padding(.vertical, 9).contentShape(.rect)
+    .padding(.vertical, 8).contentShape(.rect)
     .accessibilityElement(children: .combine)
   }
 }
