@@ -7,7 +7,7 @@ public enum SearchText {
   static let synonyms: [String: String] = [
     "coke": "coca cola", "pop": "soda", "soda": "soft drink", "pb": "peanut butter", "oj": "orange juice",
     "fry": "fries", "fries": "potato french fries", "burger": "hamburger", "yoghurt": "yogurt",
-    "drink": "coca cola", "steak": "beef steak", "toast": "white toasted",
+    "drink": "coca cola", "steak": "beef steak", "toast": "bread white toasted",
   ]
 
   /// Lowercased words without accents or apostrophes: "McDonald's Café" gives ["mcdonalds", "cafe"].

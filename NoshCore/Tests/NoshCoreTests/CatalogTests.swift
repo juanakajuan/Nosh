@@ -37,6 +37,7 @@ let catalog = try! Catalog(
   @Test func amountsCarryIntoTheLog() async {
     let lines = await catalog.breakdown("2 eggs, 150g white rice")
     #expect(lines.count == 2)
+    #expect(await catalog.breakdown("eggs, toast")[1].line.food.name.hasPrefix("Bread, white"))
     #expect(lines[0].line.portion.quantity == 2)
     #expect(lines[1].line.portion.grams == 150)
   }
