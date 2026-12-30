@@ -3,8 +3,11 @@ import Observation
 import SwiftData
 
 @Model final class EntryRecord {
+  #Index<EntryRecord>([\.dayKey], [\.id])
+
   var id: UUID = UUID()
-  var dayKey: Int = 0
+  // Trigger lightweight migration so existing stores also get the indexes.
+  @Attribute(hashModifier: "entryLookupIndexes") var dayKey: Int = 0
   var meal: String = ""
   var loggedAt: Date = Date()
   var payload: Data = Data()
