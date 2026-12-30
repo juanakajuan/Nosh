@@ -291,6 +291,55 @@ private let cheeriosUSDAJSON = """
     #expect(try await lookup.product(barcode: "9999999999999") == nil)
   }
 
+  @Test @MainActor func searchPublishesFirstSourceThenMergesBarcodeVariants() async throws {
+    stubState.reset { request in
+      let off = """
+      {"hits":[
+        {"code":"016000275287","product_name":"Cheerios","nutriments":{"energy-kcal_100g":359}},
+        {"code":"016000275287","product_name":"Duplicate","nutriments":{"energy-kcal_100g":359}},
+        {"code":"12345","product_name":"Oats","nutriments":{"energy-kcal_100g":100}}
+      ]}
+      """
+      let json = request.url!.host == "search.openfoodfacts.org" ? off : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    var batches: [[String]] = []
+    let results = try await lookup.search("Cheerios") { @MainActor foods in
+      batches.append(foods.map(\.id))
+    }
+    #expect(batches.count == 1)
+    let first = try #require(batches.first)
+    #expect(first == ["fdc:2517161"] || first == ["off:016000275287", "off:12345"])
+    let winner = try #require(first.first)
+    #expect(results.map(\.id) == [winner, "off:12345"])
+  }
+
+  @Test func cancellationAfterPartialStopsFinalDelivery() async throws {
+    stubState.reset { request in
+      let json = request.url!.host == "search.openfoodfacts.org" ? chobaniSearchJSON : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    let task = Task {
+      try await lookup.search("cereal", limit: 1) { foods in
+        #expect(foods.count == 1)
+        withUnsafeCurrentTask { $0?.cancel() }
+      }
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+  }
+
+  @Test func emptySuccessAndFailureDoNotPublishOrThrow() async throws {
+    stubState.reset { request in
+      if request.url!.host == "search.openfoodfacts.org" { throw URLError(.timedOut) }
+      return (httpResponse(for: request, status: 200), Data(#"{"foods":[]}"#.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    let results = try await lookup.search("milk") { _ in Issue.record("Unexpected partial") }
+    #expect(results.isEmpty)
+  }
+
   @Test func searchDedupsRanksAndSurvivesOneFailure() async throws {
     stubState.reset { request in
       if request.url!.host == "search.openfoodfacts.org" {

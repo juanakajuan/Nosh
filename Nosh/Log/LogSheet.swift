@@ -199,6 +199,7 @@ struct FoodPicker: View {
   }
 
   private func search() async {
+    guard !Task.isCancelled else { return }
     packaged = []
     packagedState = .idle
     guard !query.isEmpty else {
@@ -209,19 +210,22 @@ struct FoodPicker: View {
     let asked = query
     let parts = await app.catalog.breakdown(asked)
     let found = await app.catalog.search(asked)
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled, query == asked else { return }
     order = parts
     results = found
     guard parts.count < 2, found.restaurant == nil, asked.count >= 3 else { return }
     try? await Task.sleep(for: .milliseconds(450))
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled, query == asked else { return }
     packagedState = .loading
     do {
-      let products = try await app.lookup.search(asked)
-      guard !Task.isCancelled else { return }
+      let products = try await app.lookup.search(asked) { @MainActor partial in
+        guard !Task.isCancelled, query == asked else { return }
+        packaged = partial
+      }
+      guard !Task.isCancelled, query == asked else { return }
       packaged = products
       packagedState = .idle
-    } catch { if !Task.isCancelled { packagedState = .failed } }
+    } catch { if !Task.isCancelled, query == asked { packagedState = .failed } }
   }
 
   // MARK: Bars
