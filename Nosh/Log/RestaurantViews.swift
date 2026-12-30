@@ -30,6 +30,7 @@ struct RestaurantMenuView: View {
   @State private var text = ""
   @State private var menu: [Food] = []
   @State private var found: [Food] = []
+  @State private var opened: FoodLine?
 
   var body: some View {
     List {
@@ -47,6 +48,7 @@ struct RestaurantMenuView: View {
     .plainRows()
     .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search the menu")
     .navigationTitle(restaurant.name).navigationBarTitleDisplayMode(.inline)
+    .navigationDestination(item: $opened) { FoodDetailView(line: $0, purpose: .add(session)) }
     .task { menu = await app.catalog.menu(restaurant.name) }
     .task(id: text) { found = await app.catalog.search(text, in: restaurant.name, limit: 60).foods }
   }
@@ -61,15 +63,10 @@ struct RestaurantMenuView: View {
 
   private func row(_ food: Food) -> some View {
     let line = app.store.line(for: food)
-    return HStack(spacing: 0) {
-      AddRow(line: FoodLine(food: food.withoutBrand, portion: line.portion), isAdded: session.isAdded(food.id)) {
-        session.toggle([line], key: food.id)
-      } open: { opened = line }
-    }
-    .row()
-    .navigationDestination(item: $opened) { FoodDetailView(line: $0, purpose: .add(session)) }
+    return AddRow(line: FoodLine(food: food.withoutBrand, portion: line.portion), isAdded: session.isAdded(food.id)) {
+      session.toggle([line], key: food.id)
+    } open: { opened = line }
   }
-  @State private var opened: FoodLine?
 }
 
 extension Food {
