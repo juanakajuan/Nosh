@@ -31,6 +31,7 @@ struct SettingsView: View {
         Section {
           Picker("Appearance", selection: $app.appearance) { ForEach(AppModel.Appearance.allCases) { Text($0.rawValue.capitalized).tag($0) } }.frame(minHeight: 48).row()
         } header: { SectionLabel("Display") }
+        Section { ReminderRows(reminders: app.reminders) } header: { SectionLabel("Remind me to log") }
         Section {
           if let export { ShareLink("Share diary as CSV", item: export).frame(minHeight: 48).row() }
           else { Text("Preparing export").foregroundStyle(Color.inkSecondary).frame(minHeight: 48).row() }

@@ -201,8 +201,7 @@ private let cheeriosUSDAJSON = """
     let absurd = """
     {"status":1,"product":{"code":"2","product_name":"Bad","nutriments":{"energy-kcal_100g":1200,"fat_100g":10}}}
     """
-    let badFood = try #require(try ProductLookup.openFoodFactsProduct(Data(absurd.utf8)))
-    #expect(badFood.base.calories == 0)
+    #expect(try ProductLookup.openFoodFactsProduct(Data(absurd.utf8)) == nil)
   }
 
   @Test func fallsBackToPerServingWhenNoPer100gOrWeight() throws {
@@ -269,6 +268,15 @@ private let cheeriosUSDAJSON = """
     await #expect(throws: Error.self) {
       _ = try await lookup.product(barcode: "016000275287")
     }
+  }
+
+  @Test func unreachableMainDatabaseIsNotReportedAsNotFound() async {
+    stubState.reset { request in
+      if request.url!.host == "world.openfoodfacts.org" { throw URLError(.timedOut) }
+      return (httpResponse(for: request, status: 200), Data(#"{"foods":[]}"#.utf8))
+    }
+    let lookup = ProductLookup(usdaKey: "TEST", session: makeStubSession())
+    await #expect(throws: Error.self) { _ = try await lookup.product(barcode: "016000275287") }
   }
 
   @Test func off404AndUSDAEmptyReturnsNil() async throws {

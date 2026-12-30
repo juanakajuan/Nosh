@@ -12,10 +12,11 @@ struct LogRequest: Identifiable {
 @Observable final class AppModel {
   let store: Store
   let catalog: Catalog
+  let reminders = Reminders()
   var day: Day = .today
   var request: LogRequest?
   var undo: UndoNotice?
-  var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals") } }
+  var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals"); updateWidget() } }
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
   var usdaKey: String { didSet { defaults.set(usdaKey, forKey: "usdaKey") } }
   private let defaults: UserDefaults
@@ -42,7 +43,11 @@ struct LogRequest: Identifiable {
     goals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) } ?? Goals()
     appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
     usdaKey = defaults.string(forKey: "usdaKey") ?? ""
+    store.onChange = { [weak self] in self?.updateWidget() }
+    updateWidget()
   }
+
+  func updateWidget() { WidgetFeed.push(log: store.log(.today), goals: goals) }
 
   func startLogging(_ start: LogRequest.Start = .search, meal: Meal? = nil) {
     request = LogRequest(meal: meal ?? .likely(at: Date()), day: day, start: start)

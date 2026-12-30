@@ -30,35 +30,19 @@ public struct ProductLookup: Sendable {
       offError = error
     }
 
-    if let offFood, offFood.base.calories > 0 { return offFood }
-
-    var usdaFood: Food?
-    var usdaError: Error?
-    let candidates = usdaBarcodeCandidates(digits)
-    for (index, code) in candidates.enumerated() {
-      do {
-        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5), allowNotFound: true) else {
-          continue
-        }
-        let matches = try Self.usdaFoods(data).filter { food in
-          guard let upc = food.barcode else { return false }
-          return !Barcode.variants(upc).isDisjoint(with: variants)
-        }
-        if let match = matches.first(where: { $0.base.calories > 0 }) ?? matches.first {
-          usdaFood = match
-          usdaError = nil
-          break
-        }
-      } catch {
-        usdaError = error
-        if index == 0 && candidates.count > 1 { continue }
-      }
-    }
-
-    if let usdaFood, usdaFood.base.calories > 0 { return usdaFood }
     if let offFood { return offFood }
-    if let usdaFood { return usdaFood }
-    if offError != nil, let usdaError { throw usdaError }
+
+    for code in usdaBarcodeCandidates(digits) {
+      do {
+        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5), allowNotFound: true) else { continue }
+        let match = try Self.usdaFoods(data).first { food in
+          food.barcode.map { !Barcode.variants($0).isDisjoint(with: variants) } ?? false
+        }
+        if let match { return match }
+      } catch { continue }
+    }
+    // Open Food Facts is the larger barcode database. Without its answer, "not found" would be a guess.
+    if let offError { throw offError }
     return nil
   }
 
@@ -110,7 +94,7 @@ public struct ProductLookup: Sendable {
     var seenIDs: Set<String> = []
     var unique: [Food] = []
     for food in results.0 {
-      guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, food.base.calories > 0 else {
+      guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         continue
       }
       if let barcode = food.barcode, !barcode.isEmpty {
@@ -228,10 +212,12 @@ public struct ProductLookup: Sendable {
     let base: Nutrients
     let servings: [Serving]
     if !hasPer100g && hasPerServing && servingGrams == nil {
-      base = offNutrients(n, suffix: .serving)
+      guard let found = offNutrients(n, suffix: .serving) else { return nil }
+      base = found
       servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
     } else {
-      base = offNutrients(n, suffix: .per100g)
+      guard let found = offNutrients(n, suffix: .per100g) else { return nil }
+      base = found
       servings = makeServings(grams: servingGrams, householdText: servingText)
     }
 
@@ -242,8 +228,9 @@ public struct ProductLookup: Sendable {
 
   private enum OFFSuffix { case per100g, serving }
 
-  private static func offNutrients(_ n: OFFNutriments?, suffix: OFFSuffix) -> Nutrients {
-    guard let n else { return .zero }
+  /// nil when the listing has no usable calories. Zero is a real value, so it must not stand in for unknown.
+  private static func offNutrients(_ n: OFFNutriments?, suffix: OFFSuffix) -> Nutrients? {
+    guard let n else { return nil }
     let kcalRaw: Double?
     let protein: Double?
     let carbs: Double?
@@ -280,7 +267,7 @@ public struct ProductLookup: Sendable {
       potassiumG = n.potassiumServing?.value
     }
 
-    let validKcal = validCalories(kcalRaw, isPer100g: suffix == .per100g)
+    guard let validKcal = validCalories(kcalRaw, isPer100g: suffix == .per100g) else { return nil }
     return Nutrients(
       calories: validKcal,
       protein: nonNegative(protein) ?? 0,
@@ -310,8 +297,9 @@ public struct ProductLookup: Sendable {
       }
     }
 
+    guard let calories = validCalories(byID[1008], isPer100g: true) else { return nil }
     let base = Nutrients(
-      calories: validCalories(byID[1008], isPer100g: true),
+      calories: calories,
       protein: nonNegative(byID[1003]) ?? 0,
       carbs: nonNegative(byID[1005]) ?? 0,
       fat: nonNegative(byID[1004]) ?? 0,
@@ -342,9 +330,9 @@ public struct ProductLookup: Sendable {
     return result
   }
 
-  private static func validCalories(_ raw: Double?, isPer100g: Bool) -> Double {
-    guard let raw, raw.isFinite, raw >= 0 else { return 0 }
-    if isPer100g && raw > maxKcalPer100g { return 0 }
+  private static func validCalories(_ raw: Double?, isPer100g: Bool) -> Double? {
+    guard let raw, raw.isFinite, raw >= 0 else { return nil }
+    if isPer100g && raw > maxKcalPer100g { return nil }
     return raw
   }
 

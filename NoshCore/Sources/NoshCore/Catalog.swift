@@ -112,7 +112,10 @@ public actor Catalog {
       """
     var out: [(Food, Double)] = []
     try? Self.query(db, sql, [terms] + (brand.map { [$0] } ?? [])) { row in
-      if let food = Self.food(row) { out.append((food, sqlite3_column_double(row, 16))) }
+      guard let food = Self.food(row) else { return }
+      // An item a chain names after itself is its standard one, so "sandwich" means that and not the spicy one.
+      let flagship = food.brand != nil && food.name.count < (Self.text(row, 2)?.count ?? 0)
+      out.append((food, sqlite3_column_double(row, 16) + (flagship ? 0.1 : 0)))
     }
     return out
   }

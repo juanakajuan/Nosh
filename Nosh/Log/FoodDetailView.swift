@@ -50,7 +50,7 @@ struct FoodDetailView: View {
               .tag(serving)
           }
         }
-        .pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: Metric.tap)
+        .pickerStyle(.menu).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: Metric.tap)
         .background(Color.raised, in: .rect(cornerRadius: Metric.radius))
       }
       .card().row(.hidden)
