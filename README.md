@@ -1,0 +1,32 @@
+# Nosh
+
+A food diary for iPhone. It tracks food and nothing else: no weight, no exercise, no account.
+
+## Run it
+
+Needs Xcode 26 or later and XcodeGen (`brew install xcodegen`).
+
+1. `xcodegen`
+2. Open `Nosh.xcodeproj` and choose your team under Signing for both `Nosh` and `NoshWidget`.
+3. Run on your iPhone. The barcode camera does not work in the simulator, where you type the number instead.
+
+`tools/build.sh [simulator id]` builds from the terminal. `swift test --package-path NoshCore` runs the tests.
+Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to open a screen.
+
+## Where foods come from
+
+| Source | What | Where it lives |
+| --- | --- | --- |
+| USDA FNDDS and SR Legacy | 13,012 everyday foods | in the app, works offline |
+| NYC Health MenuStat | 26,486 items from 96 US chains, **published in 2018** | in the app, works offline |
+| Open Food Facts, then USDA Branded | packaged products and barcodes | looked up online, then remembered |
+
+`python3 tools/build_catalog.py` rebuilds `Nosh/Resources/catalog.sqlite`, and `python3 tools/check_catalog.py` checks it.
+
+## Layout
+
+- `NoshCore/`: food model, diary store, catalog search, phrase parsing, product lookup, label parsing. No UI, all tested.
+- `Nosh/`: the app, one folder per area. Views change saved data only through `Store`.
+- `NoshWidget/`: Home Screen and Lock Screen widgets, and the Control Center scan button.
+
+Colors live in `Nosh/Design/Theme.swift`. Neutrals have zero saturation. Color is only for macros and state.
