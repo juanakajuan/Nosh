@@ -19,6 +19,7 @@ struct LogRequest: Identifiable {
   var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals"); goalsAreSet = true; updateWidget() } }
   /// False until the person changes a goal, while the numbers are only a placeholder.
   private(set) var goalsAreSet: Bool
+  var mealsPerDay: Int { didSet { defaults.set(mealsPerDay, forKey: "mealsPerDay"); reminders.limit(to: mealsPerDay) } }
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
   var usdaKey: String { didSet { defaults.set(usdaKey, forKey: "usdaKey") } }
   private let defaults: UserDefaults
@@ -43,6 +44,7 @@ struct LogRequest: Identifiable {
     catalog = try Catalog(url: Bundle.main.url(forResource: "catalog", withExtension: "sqlite")!)
     defaults = demo ? UserDefaults(suiteName: "demo")! : .standard
     goals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) } ?? Goals()
+    mealsPerDay = Meal.first(defaults.object(forKey: "mealsPerDay") as? Int ?? 3).count
     goalsAreSet = defaults.data(forKey: "goals") != nil
     appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
     usdaKey = defaults.string(forKey: "usdaKey") ?? ""
@@ -52,8 +54,11 @@ struct LogRequest: Identifiable {
 
   func updateWidget() { WidgetFeed.push(log: store.log(.today), goals: goals) }
 
+  /// Meals to choose from on a day: those shown, plus one more.
+  func mealChoices(on day: Day) -> [Meal] { Meal.first(store.log(day).meals(usual: mealsPerDay).count + 1) }
+
   func startLogging(_ start: LogRequest.Start = .search, meal: Meal? = nil) {
-    request = LogRequest(meal: meal ?? .likely(at: Date()), day: day, start: start)
+    request = LogRequest(meal: meal ?? store.log(day).nextMeal(usual: mealsPerDay), day: day, start: start)
   }
 
   func delete(_ entries: [Entry]) {
@@ -73,10 +78,10 @@ struct LogRequest: Identifiable {
     }
   }
 
-  /// nosh://log, nosh://scan and nosh://quick, optionally with ?meal=lunch.
+  /// nosh://log, nosh://scan and nosh://quick, optionally with ?meal=2.
   func open(_ url: URL) {
     let meal = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-      .first { $0.name == "meal" }?.value.flatMap(Meal.init)
+      .first { $0.name == "meal" }?.value.flatMap { Meal(key: $0) }
     day = .today
     switch url.host() {
     case "log": startLogging(.search, meal: meal)

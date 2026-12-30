@@ -11,19 +11,33 @@ import UserNotifications
     var minute: Int
   }
 
-  static let meals: [Meal] = [.breakfast, .lunch, .dinner]
-
   var denied = false
   private let defaults: UserDefaults
-  private var slots: [Meal: Slot]
+  private var slots: [Meal: Slot] = [:]
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    slots = [
-      .breakfast: Self.load(.breakfast, defaults: defaults, fallback: Slot(isOn: false, hour: 9, minute: 0)),
-      .lunch: Self.load(.lunch, defaults: defaults, fallback: Slot(isOn: false, hour: 13, minute: 0)),
-      .dinner: Self.load(.dinner, defaults: defaults, fallback: Slot(isOn: false, hour: 19, minute: 30)),
-    ]
+    let usual = [(9, 0), (13, 0), (19, 30), (21, 0), (11, 0), (16, 0), (17, 30), (22, 0)]
+    for (meal, time) in zip(Meal.first(Meal.limit), usual) {
+      slots[meal] = load(Self.storageKey(meal)) ?? Slot(isOn: false, hour: time.0, minute: time.1)
+    }
+    renameOldReminders()
+  }
+
+  /// Turns off reminders for meals the person no longer plans to eat.
+  func limit(to count: Int) {
+    for meal in Meal.first(Meal.limit) where meal.number > count && isOn(meal) { setOn(meal, false) }
+  }
+
+  /// Reminders set before meals had numbers would still say "Lunch". Moves each one to its number once.
+  private func renameOldReminders() {
+    for (name, meal) in [("breakfast", Meal(1)), ("lunch", Meal(2)), ("dinner", Meal(3))] {
+      guard let old = load("reminder.\(name)") else { continue }
+      defaults.removeObject(forKey: "reminder.\(name)")
+      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["nosh.reminder.\(name)"])
+      save(meal, old)
+      if old.isOn { Task { await schedule(meal, slot: old) } }
+    }
   }
 
   func isOn(_ meal: Meal) -> Bool { slots[meal]?.isOn ?? false }
@@ -90,7 +104,7 @@ import UserNotifications
     content.title = meal.name
     content.body = "What did you eat? Log it in a few seconds."
     content.sound = .default
-    content.userInfo = ["url": "nosh://log?meal=\(meal.rawValue)"]
+    content.userInfo = ["url": "nosh://log?meal=\(meal.key)"]
 
     let components = DateComponents(hour: slot.hour, minute: slot.minute)
     let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
@@ -103,13 +117,12 @@ import UserNotifications
     defaults.set(try? JSONEncoder().encode(slot), forKey: Self.storageKey(meal))
   }
 
-  private static func load(_ meal: Meal, defaults: UserDefaults, fallback: Slot) -> Slot {
-    defaults.data(forKey: storageKey(meal))
-      .flatMap { try? JSONDecoder().decode(Slot.self, from: $0) } ?? fallback
+  private func load(_ key: String) -> Slot? {
+    defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Slot.self, from: $0) }
   }
 
-  private static func storageKey(_ meal: Meal) -> String { "reminder.\(meal.rawValue)" }
-  private static func identifier(_ meal: Meal) -> String { "nosh.reminder.\(meal.rawValue)" }
+  private static func storageKey(_ meal: Meal) -> String { "reminder.\(meal.key)" }
+  private static func identifier(_ meal: Meal) -> String { "nosh.reminder.\(meal.key)" }
 }
 
 final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate {
@@ -126,9 +139,10 @@ final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate {
 
 struct ReminderRows: View {
   @Bindable var reminders: Reminders
+  let meals: [Meal]
 
   var body: some View {
-    ForEach(Reminders.meals) { meal in
+    ForEach(meals) { meal in
       HStack(spacing: 12) {
         Toggle(meal.name, isOn: Binding(
           get: { reminders.isOn(meal) },
@@ -145,7 +159,7 @@ struct ReminderRows: View {
         }
       }
       .frame(minHeight: 44)
-      .row(reminders.denied || meal != Reminders.meals.last ? .visible : .hidden)
+      .row(reminders.denied || meal != meals.last ? .visible : .hidden)
     }
 
     if reminders.denied {

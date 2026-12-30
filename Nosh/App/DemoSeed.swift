@@ -6,14 +6,13 @@ enum DemoSeed {
   static func fillIfAsked(_ app: AppModel) async {
     guard CommandLine.arguments.contains("-seedDemo") else { return }
     let plan: [(Meal, Int, [String])] = [
-      (.breakfast, 8, ["2 eggs, 1 slice white bread, coffee", "oatmeal, banana, coffee", "greek yogurt, blueberries, coffee"]),
-      (.lunch, 12, ["chick-fil-a chicken sandwich, medium waffle fries, medium coke", "6 oz chicken breast, 1 cup white rice, broccoli", "chipotle steak, white rice, black beans"]),
-      (.dinner, 19, ["6 oz salmon, 1 cup brown rice, asparagus", "spaghetti with meat sauce, caesar salad", "ground beef, tortilla, avocado"]),
-      (.snacks, 16, ["apple, peanut butter", "almonds, banana", "string cheese, grapes"]),
+      (Meal(1), 8, ["2 eggs, 1 slice white bread, coffee", "oatmeal, banana, coffee", "greek yogurt, blueberries, coffee"]),
+      (Meal(2), 12, ["chick-fil-a chicken sandwich, medium waffle fries, medium coke", "6 oz chicken breast, 1 cup white rice, broccoli", "chipotle steak, white rice, black beans"]),
+      (Meal(3), 19, ["6 oz salmon, 1 cup brown rice, asparagus", "spaghetti with meat sauce, caesar salad", "ground beef, tortilla, avocado"]),
     ]
     for back in (0..<30).reversed() where back != 11 {
       let day = Day.today.adding(-back)
-      for (meal, hour, menus) in plan where back > 0 || meal == .breakfast || meal == .lunch {
+      for (meal, hour, menus) in plan where back > 0 || meal < Meal(3) {
         if (back * 7 + hour) % 9 == 0 && back > 0 { continue }
         let picks = await app.catalog.breakdown(menus[(back + hour) % menus.count])
         let time = Calendar.current.date(bySettingHour: hour, minute: 12, second: 0, of: day.date)!

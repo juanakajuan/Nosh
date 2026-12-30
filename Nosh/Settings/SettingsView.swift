@@ -29,9 +29,14 @@ struct SettingsView: View {
           }
         } header: { SectionLabel("Daily goals") }
         Section {
+          Stepper(value: $app.mealsPerDay, in: 1...Meal.limit) {
+            HStack { Text("Meals per day"); Spacer(); Text("\(app.mealsPerDay)").font(.number) }
+          }.frame(minHeight: 48).row()
+        } header: { SectionLabel("Meals") }
+        Section {
           Picker("Appearance", selection: $app.appearance) { ForEach(AppModel.Appearance.allCases) { Text($0.rawValue.capitalized).tag($0) } }.frame(minHeight: 48).row()
         } header: { SectionLabel("Display") }
-        Section { ReminderRows(reminders: app.reminders) } header: { SectionLabel("Remind me to log") }
+        Section { ReminderRows(reminders: app.reminders, meals: Meal.first(app.mealsPerDay)) } header: { SectionLabel("Remind me to log") }
         Section {
           if let export { ShareLink("Share diary as CSV", item: export).frame(minHeight: 48).row() }
           else { Text("Preparing export").foregroundStyle(Color.inkSecondary).frame(minHeight: 48).row() }

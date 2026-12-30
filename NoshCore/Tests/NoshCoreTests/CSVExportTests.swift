@@ -25,8 +25,8 @@ import Testing
       servings: [Serving(label: "1 bar", scale: 1)])
 
     let entries = [
-      Entry(day: Day(key: 2026_12_30), meal: .breakfast, loggedAt: timestamp, line: FoodLine(food: quotedFood)),
-      Entry(day: Day(key: 2026_12_30), meal: .snacks, loggedAt: timestamp, line: FoodLine(food: formulaFood)),
+      Entry(day: Day(key: 2026_12_30), meal: Meal(1), loggedAt: timestamp, line: FoodLine(food: quotedFood)),
+      Entry(day: Day(key: 2026_12_30), meal: Meal(4), loggedAt: timestamp, line: FoodLine(food: formulaFood)),
     ]
 
     let csv = CSVExport.text(entries)
@@ -36,14 +36,14 @@ import Testing
     #expect(
       lines[0]
         == "Date,Time,Meal,Food,Brand,Amount,Calories,Protein (g),Carbs (g),Fat (g),Fiber (g),Sugar (g),Saturated fat (g),Sodium (mg),Cholesterol (mg),Potassium (mg)")
-    #expect(lines[1] == "2026-12-30,08:05,Breakfast,\"Oats, \"\"Steel Cut\"\"\",Quaker,1 bowl,150.2,5,27.7,2.5,4,,,0,,")
-    #expect(lines[2] == "2026-12-30,08:05,Snacks,'=SUM(A1:A2),'@Brand,1 bar,100,10,5,2,,,,,,")
+    #expect(lines[1] == "2026-12-30,08:05,Meal 1,\"Oats, \"\"Steel Cut\"\"\",Quaker,1 bowl,150.2,5,27.7,2.5,4,,,0,,")
+    #expect(lines[2] == "2026-12-30,08:05,Meal 4,'=SUM(A1:A2),'@Brand,1 bar,100,10,5,2,,,,,,")
   }
 
   @Test func prefixesAllFormulaTriggers() {
     let entries = ["=a", "+b", "-c", "@d"].enumerated().map { idx, name in
       Entry(
-        day: Day(key: 2026_01_02), meal: .lunch,
+        day: Day(key: 2026_01_02), meal: Meal(2),
         line: FoodLine(food: Food(id: "\(idx)", source: .custom, name: name, base: .zero, servings: [])))
     }
     let lines = CSVExport.text(entries).components(separatedBy: "\r\n")

@@ -14,14 +14,14 @@ import SwiftData
   }
   func apply(_ entry: Entry) {
     dayKey = entry.day.key
-    meal = entry.meal.rawValue
+    meal = entry.meal.key
     loggedAt = entry.loggedAt
     payload = encode(entry.line)
   }
   var value: Entry? {
     guard let line = try? JSONDecoder().decode(FoodLine.self, from: payload) else { return nil }
     return Entry(
-      id: id, day: Day(key: dayKey), meal: Meal(rawValue: meal) ?? .snacks, loggedAt: loggedAt, line: line)
+      id: id, day: Day(key: dayKey), meal: Meal(key: meal, at: loggedAt) ?? Meal(1), loggedAt: loggedAt, line: line)
   }
 }
 
@@ -80,13 +80,32 @@ public struct KnownFood: Sendable, Identifiable {
   public private(set) var revision = 0
   @ObservationIgnored public var onChange: (() -> Void)?
 
-  public init(inMemory: Bool = false) throws {
+  public init(inMemory: Bool = false, url: URL? = nil) throws {
     let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
-    let config = ModelConfiguration("Nosh", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+    let config = url.map { ModelConfiguration("Nosh", schema: schema, url: $0, cloudKitDatabase: .none) }
+      ?? ModelConfiguration("Nosh", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
     context = ModelContext(try ModelContainer(for: schema, configurations: config))
     context.autosaveEnabled = false
+    try numberOldMeals()
     for record in try context.fetch(FetchDescriptor<FoodRecord>()) { cache(record) }
     try loadDishes()
+  }
+
+  /// Rewrites entries saved under breakfast, lunch, dinner and snacks. Does nothing once they are numbered.
+  func numberOldMeals() throws {
+    let named = ["breakfast", "lunch", "dinner", "snacks"]
+    for record in try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { named.contains($0.meal) })) {
+      record.meal = (Meal(key: record.meal, at: record.loggedAt) ?? Meal(1)).key
+    }
+    for record in try context.fetch(FetchDescriptor<FoodRecord>())
+    where record.mealCounts.keys.contains(where: named.contains) {
+      var counts: [String: Int] = [:]
+      for (key, count) in record.mealCounts {
+        counts[(Meal(key: key, at: record.lastUsed) ?? Meal(1)).key, default: 0] += count
+      }
+      record.mealCounts = counts
+    }
+    if context.hasChanges { try context.save() }
   }
 
   // MARK: Diary
@@ -182,7 +201,7 @@ public struct KnownFood: Sendable, Identifiable {
   public func suggestions(for meal: Meal, now: Date = Date(), limit: Int = 12) -> [KnownFood] {
     func score(_ k: KnownFood) -> Double {
       let days = max(0, now.timeIntervalSince(k.lastUsed) / 86_400)
-      let habit = Double(k.mealCounts[meal.rawValue] ?? 0) * 3 + Double(k.useCount)
+      let habit = Double(k.mealCounts[meal.key] ?? 0) * 3 + Double(k.useCount)
       return log2(1 + habit) * exp(-days / 21) + (k.isFavorite ? 0.5 : 0)
     }
     return Array(foods.values.filter { $0.useCount > 0 }.map { ($0, score($0)) }
@@ -283,7 +302,7 @@ public struct KnownFood: Sendable, Identifiable {
     record.useCount += 1
     record.lastUsed = max(record.lastUsed, entry.loggedAt)
     record.lastPortion = encode(entry.line.portion)
-    record.mealCounts[entry.meal.rawValue, default: 0] += 1
+    record.mealCounts[entry.meal.key, default: 0] += 1
     cache(record)
   }
   private func cache(_ record: FoodRecord) {

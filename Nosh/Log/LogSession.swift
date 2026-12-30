@@ -50,10 +50,10 @@ import SwiftUI
     if case .collect(let done) = destination, !collected.isEmpty { done(collected.flatMap(\.lines)) }
   }
 
-  /// Now for today. For another day, the usual hour of the meal.
+  /// Now for today. For another day, a daytime hour that keeps meals in order.
   private var defaultTime: Date {
     guard day != .today else { return Date() }
-    let hour = switch meal { case .breakfast: 8; case .lunch: 12; case .dinner: 19; case .snacks: 16 }
+    let hour = min(8 + (meal.number - 1) * 5, 22)
     return Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day.date) ?? day.date
   }
 }

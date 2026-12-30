@@ -10,7 +10,7 @@ struct FoodDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @State var line: FoodLine
   let purpose: Purpose
-  @State private var meal: Meal = .snacks
+  @State private var meal: Meal = Meal(1)
   @State private var time = Date()
   @State private var editingFood = false
 
@@ -52,7 +52,7 @@ struct FoodDetailView: View {
       }
 
       if case .edit = purpose {
-        Picker("Meal", selection: $meal) { ForEach(Meal.allCases) { Text($0.name).tag($0) } }.frame(minHeight: 52).row()
+        Picker("Meal", selection: $meal) { ForEach(mealChoices) { Text($0.name).tag($0) } }.frame(minHeight: 52).row()
         DatePicker("Eaten", selection: $time).frame(minHeight: 52).row()
       }
 
@@ -101,9 +101,12 @@ struct FoodDetailView: View {
     line.food.servings.contains(line.portion.serving) ? line.food.servings : [line.portion.serving] + line.food.servings
   }
 
+  /// The day can change here, so the entry's own meal must stay in the list.
+  private var mealChoices: [Meal] { Meal.first(max(app.mealChoices(on: Day(time)).count, meal.number)) }
+
   private var actionTitle: String {
     switch purpose {
-    case .add(let session): session.isDiary ? "Add to \(session.meal.name.lowercased())" : "Add ingredient"
+    case .add(let session): session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient"
     case .edit: "Save"
     }
   }

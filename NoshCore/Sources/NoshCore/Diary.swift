@@ -1,17 +1,30 @@
 import Foundation
 
-public enum Meal: String, CaseIterable, Codable, Sendable, Identifiable {
-  case breakfast, lunch, dinner, snacks
-  public var id: String { rawValue }
-  public var name: String { rawValue.capitalized }
+/// A numbered meal of the day, from Meal 1 to Meal 8.
+public struct Meal: Hashable, Comparable, Codable, Sendable, Identifiable {
+  public static let limit = 8
+  public let number: Int
+  public var id: Int { number }
+  public var name: String { "Meal \(number)" }
 
-  /// The meal someone is most likely logging at this time.
-  public static func likely(at date: Date, calendar: Calendar = .current) -> Meal {
-    switch calendar.component(.hour, from: date) {
-    case 4..<11: .breakfast
-    case 11..<15: .lunch
-    case 17..<22: .dinner
-    default: .snacks
+  public init(_ number: Int) { self.number = min(max(number, 1), Self.limit) }
+  public static func < (a: Meal, b: Meal) -> Bool { a.number < b.number }
+  public static func first(_ count: Int) -> [Meal] { (1...min(max(count, 1), limit)).map { Meal($0) } }
+
+  /// The form written to disk and links.
+  public var key: String { String(number) }
+
+  /// Also reads the names used before meals had numbers. A snack joins the meal nearest to when it was eaten.
+  public init?(key: String, at date: Date = Date(), calendar: Calendar = .current) {
+    if let number = Int(key), (1...Self.limit).contains(number) { self.init(number); return }
+    switch key {
+    case "breakfast": self.init(1)
+    case "lunch": self.init(2)
+    case "dinner": self.init(3)
+    case "snacks":
+      let hour = calendar.component(.hour, from: date)
+      self.init(hour < 11 ? 1 : hour < 16 ? 2 : 3)
+    default: return nil
     }
   }
 }
@@ -67,6 +80,17 @@ public struct DayLog: Hashable, Sendable, Identifiable {
     total = entries.map(\.nutrients).total()
   }
   public func entries(in meal: Meal) -> [Entry] { entries.filter { $0.meal == meal } }
+
+  /// The usual number of meals, or more when this day has more.
+  public func meals(usual: Int) -> [Meal] { Meal.first(max(usual, entries.map(\.meal.number).max() ?? 1)) }
+
+  /// The meal someone is most likely adding to: the one still being logged, or the next one after a break.
+  public func nextMeal(usual: Int, now: Date = Date()) -> Meal {
+    guard let last = entries.max(by: { $0.loggedAt < $1.loggedAt }) else { return Meal(1) }
+    let highest = entries.map(\.meal.number).max() ?? 1
+    if day == Day(now), now.timeIntervalSince(last.loggedAt) < 90 * 60 { return last.meal }
+    return Meal(max(min(highest + 1, usual), last.meal.number))
+  }
 }
 
 public struct Goals: Codable, Hashable, Sendable {

@@ -77,7 +77,7 @@ struct ScannerView: View {
         QuantityField(value: Binding(get: { line.portion.quantity }, set: { var next = line; next.portion.quantity = $0; phase = .found(next) }))
         HStack(spacing: 10) {
           Button("Skip") { reset() }.buttonStyle(ChipButton())
-          Button(session.isDiary ? "Add to \(session.meal.name.lowercased())" : "Add ingredient") {
+          Button(session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient") {
             session.add([line], key: line.food.id)
             reset()
           }.buttonStyle(PrimaryButton())

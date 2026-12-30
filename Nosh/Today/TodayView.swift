@@ -22,7 +22,7 @@ struct TodayView: View {
             Button("Set yours") { showSettings = true }.buttonStyle(ChipButton())
           }.padding(.bottom, 8).row(.hidden)
         }
-        ForEach(Meal.allCases) { meal in
+        ForEach(log.meals(usual: app.mealsPerDay)) { meal in
           MealSection(meal: meal, entries: log.entries(in: meal), editing: $editing, savingMeal: $savingMeal)
         }
         Color.clear.frame(height: 24).row(.hidden)
@@ -98,7 +98,7 @@ private struct MealSection: View {
         Button("Copy from the day before", systemImage: "doc.on.doc") {
           withAnimation(.snappy) { _ = app.store.add(yesterday.map(\.line), to: meal, on: app.day) }
         }.disabled(yesterday.isEmpty)
-        Button("Save as a meal", systemImage: "bookmark") {
+        Button("Save for next time", systemImage: "bookmark") {
           savingMeal = Dish(kind: .meal, name: "", lines: entries.map(\.line))
         }.disabled(entries.isEmpty)
         Button("Delete all", systemImage: "trash", role: .destructive) { app.delete(entries) }.disabled(entries.isEmpty)
@@ -134,7 +134,7 @@ private struct MealSection: View {
         }
         .contextMenu {
           Menu("Move to", systemImage: "arrow.right") {
-            ForEach(Meal.allCases.filter { $0 != meal }) { other in
+            ForEach(app.mealChoices(on: app.day).filter { $0 != meal }) { other in
               Button(other.name) {
                 var moved = entry
                 moved.meal = other
@@ -236,7 +236,7 @@ struct DayNutritionView: View {
     List {
       Section { NutrientTable(nutrients: log.total, goals: app.goals) } header: { SectionLabel("Against your goals") }
       Section {
-        ForEach(Meal.allCases) { meal in
+        ForEach(log.meals(usual: app.mealsPerDay)) { meal in
           let sum = log.entries(in: meal).map(\.nutrients).total()
           HStack {
             Text(meal.name)

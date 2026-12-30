@@ -95,7 +95,7 @@ struct FoodPicker: View {
       if !previous.isEmpty {
         Section {
           AddRow(
-            title: "Same \(session.meal.name.lowercased()) as the day before",
+            title: "Same \(session.meal.name) as the day before",
             detail: previous.map(\.line.food.name).formatted(.list(type: .and)),
             calories: previous.map(\.nutrients).total().calories, isAdded: session.isAdded("previous"),
             add: { session.toggle(previous.map(\.line), key: "previous") }, open: nil)
@@ -107,7 +107,7 @@ struct FoodPicker: View {
       Section { ForEach(usual) { lineRow($0.line) } } header: { SectionLabel("Your usual").padding(.horizontal, 0) }
     }
     if !app.store.dishes.isEmpty {
-      Section { ForEach(app.store.dishes) { dishRow($0) } } header: { SectionLabel("Meals and recipes") }
+      Section { ForEach(app.store.dishes) { dishRow($0) } } header: { SectionLabel("Saved meals and recipes") }
     }
     let shown = Set(usual.map(\.id))
     let favorites = app.store.favorites.filter { !shown.contains($0.id) }
@@ -262,7 +262,7 @@ struct FoodPicker: View {
     ToolbarItem(placement: .principal) {
       if session.isDiary {
         Menu {
-          Picker("Meal", selection: $session.meal) { ForEach(Meal.allCases) { Text($0.name).tag($0) } }
+          Picker("Meal", selection: $session.meal) { ForEach(app.mealChoices(on: session.day)) { Text($0.name).tag($0) } }
           Picker("Day", selection: $session.day) {
             ForEach(Set([Day.today, Day.today.adding(-1), session.day]).sorted(by: >)) { Text($0.title).tag($0) }
           }

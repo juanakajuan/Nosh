@@ -9,3 +9,4 @@
 - **Logging stays within thumb reach.** The "What did you eat?" bar is above the tabs on every tab.
 - **Undo instead of asking** when something can be put back. Ask first when it cannot.
 - Tap targets are at least 44 pt. Use native segmented controls, sheets, menus and swipe actions.
+- **Meals are numbered**, never named by time of day, and there are no snacks.

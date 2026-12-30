@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LibraryView: View {
   enum Shelf: String, CaseIterable, Identifiable {
-    case meals = "Meals", recipes = "Recipes", foods = "My foods", favorites = "Favorites"
+    case meals = "Saved", recipes = "Recipes", foods = "My foods", favorites = "Favorites"
     var id: String { rawValue }
   }
   @Environment(AppModel.self) private var app
@@ -138,7 +138,7 @@ struct DishEditor: View {
         }
       }
       .sheet(isPresented: $picking) {
-        FoodPicker(session: LogSession(store: app.store, meal: .snacks, day: .today, destination: .collect { dish.lines += $0 }))
+        FoodPicker(session: LogSession(store: app.store, meal: Meal(1), day: .today, destination: .collect { dish.lines += $0 }))
       }
       .sheet(item: $adjusting) { index in PortionSheet(line: $dish.lines[index]) }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 
 @testable import NoshCore
@@ -12,14 +13,14 @@ private let egg = Food(
   let day = Day(key: 2026_12_30)
 
   @Test func loggingAddsUpAndRemembersTheAmount() {
-    store.add([FoodLine(food: egg, portion: Portion(serving: egg.servings[0], quantity: 3))], to: .breakfast, on: day)
+    store.add([FoodLine(food: egg, portion: Portion(serving: egg.servings[0], quantity: 3))], to: Meal(1), on: day)
     #expect(abs(store.log(day).total.calories - 214.5) < 0.001)
     #expect(store.line(for: egg).portion.quantity == 3)
-    #expect(store.suggestions(for: .breakfast).map(\.id) == ["usda:1"])
+    #expect(store.suggestions(for: Meal(1)).map(\.id) == ["usda:1"])
   }
 
   @Test func deleteAndRestoreRoundTrips() {
-    let added = store.add([FoodLine(food: egg)], to: .lunch, on: day)
+    let added = store.add([FoodLine(food: egg)], to: Meal(2), on: day)
     store.delete(added)
     #expect(store.log(day).entries.isEmpty)
     store.restore(added)
@@ -28,12 +29,12 @@ private let egg = Food(
   }
 
   @Test func movingAnEntryUpdatesBothDays() {
-    var entry = store.add([FoodLine(food: egg)], to: .lunch, on: day)[0]
+    var entry = store.add([FoodLine(food: egg)], to: Meal(2), on: day)[0]
     entry.day = day.adding(-1)
-    entry.meal = .dinner
+    entry.meal = Meal(3)
     store.update(entry)
     #expect(store.log(day).entries.isEmpty)
-    #expect(store.log(day.adding(-1)).entries(in: .dinner).count == 1)
+    #expect(store.log(day.adding(-1)).entries(in: Meal(3)).count == 1)
   }
 
   @Test func recipeDividesIntoServings() {
@@ -56,7 +57,7 @@ private let egg = Food(
 
   @Test func streakSurvivesAnUnfinishedToday() {
     let line = FoodLine(food: egg)
-    for back in 1...3 { store.add([line], to: .lunch, on: Day.today.adding(-back)) }
+    for back in 1...3 { store.add([line], to: Meal(2), on: Day.today.adding(-back)) }
     #expect(Trend(days: store.logs(Day.today.trailing(7))).streak == 3)
   }
 
@@ -65,5 +66,43 @@ private let egg = Food(
     #expect(Phrase.part("150g chicken") == PhrasePart(quantity: 150, unit: "g", query: "chicken"))
     #expect(Phrase.part("two eggs") == PhrasePart(quantity: 2, unit: nil, query: "eggs"))
     #expect(Phrase.part("7up") == PhrasePart(query: "7up"))
+  }
+
+  @Test func oldMealNamesBecomeNumbersOnDiskWithoutLosingFood() throws {
+    let url = URL.temporaryDirectory.appending(path: "nosh-\(UUID().uuidString).store")
+    defer { for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + end) } }
+    let evening = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: day.date)!
+    do {
+      let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
+      let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration("Nosh", schema: schema, url: url, cloudKitDatabase: .none)))
+      for name in ["breakfast", "lunch", "dinner", "snacks"] {
+        let record = EntryRecord(Entry(day: day, meal: Meal(1), loggedAt: evening, line: FoodLine(food: egg)))
+        record.meal = name
+        context.insert(record)
+      }
+      let food = FoodRecord(egg)
+      food.useCount = 4
+      food.mealCounts = ["dinner": 3, "snacks": 1]
+      food.lastUsed = evening
+      context.insert(food)
+      try context.save()
+    }
+    for _ in 1...2 {
+      let store = try Store(url: url)
+      #expect(store.log(day).entries.map(\.meal.number).sorted() == [1, 2, 3, 3])
+      #expect(store.known("usda:1")?.mealCounts == ["3": 4])
+    }
+  }
+
+  @Test func nextMealFollowsTheDay() {
+    let noon = Day.today.date
+    #expect(store.log(.today).nextMeal(usual: 3, now: noon) == Meal(1))
+    store.add([FoodLine(food: egg)], to: Meal(1), on: .today, at: noon)
+    let log = store.log(.today)
+    #expect(log.nextMeal(usual: 3, now: noon.addingTimeInterval(600)) == Meal(1))
+    #expect(log.nextMeal(usual: 3, now: noon.addingTimeInterval(3 * 3600)) == Meal(2))
+    store.add([FoodLine(food: egg)], to: Meal(4), on: .today, at: noon.addingTimeInterval(3600))
+    #expect(store.log(.today).meals(usual: 3).count == 4)
+    #expect(store.log(.today).nextMeal(usual: 3, now: noon.addingTimeInterval(5 * 3600)) == Meal(4))
   }
 }

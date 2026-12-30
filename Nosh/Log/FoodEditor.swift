@@ -171,7 +171,7 @@ struct QuickAddView: View {
       }
       .plainRows()
       .safeAreaInset(edge: .bottom) {
-        Button("Add to \(session.meal.name.lowercased())") {
+        Button("Add to \(session.meal.name)") {
           let food = Food.quick(name: name, nutrients: Nutrients(calories: total, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0))
           session.add([FoodLine(food: food)], key: food.id)
           dismiss()
