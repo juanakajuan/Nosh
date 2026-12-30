@@ -134,9 +134,20 @@ public struct KnownFood: Sendable, Identifiable {
     return days.map { log($0) }
   }
 
+  private var diaryFetch: FetchDescriptor<EntryRecord> {
+    FetchDescriptor(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)])
+  }
+
   public var allEntries: [Entry] {
-    ((try? context.fetch(FetchDescriptor<EntryRecord>(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)]))) ?? [])
-      .compactMap(\.value)
+    ((try? context.fetch(diaryFetch)) ?? []).compactMap(\.value)
+  }
+
+  public func exportCSV(to url: URL) throws {
+    // Keep a single ordered fetch so equal timestamps can span batches.
+    var fetch = diaryFetch
+    fetch.includePendingChanges = false
+    let records = try context.fetch(fetch, batchSize: 512)
+    try CSVExport.write(records.lazy.compactMap(\.value), to: url)
   }
 
   @discardableResult

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 
 @testable import NoshCore
@@ -57,5 +58,48 @@ import Testing
     let csv = CSVExport.text([])
     #expect(csv.hasSuffix("\r\n"))
     #expect(csv.components(separatedBy: "\r\n").count == 2)
+  }
+
+  @MainActor @Test func streamsTiesAcrossBatchesAndReplacesExportAfterErase() throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let database = directory.appending(path: "diary.store")
+    let csv = directory.appending(path: "diary.csv")
+    let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
+    let config = ModelConfiguration("Nosh", schema: schema, url: database, cloudKitDatabase: .none)
+    do {
+      let context = ModelContext(try ModelContainer(for: schema, configurations: config))
+      let timestamp = Date()
+      for index in 0..<1_100 {
+        let food = Food(id: "\(index)", source: .custom, name: "=Café, \"\(index)\"", base: .zero, servings: [])
+        let day = Day(key: index.isMultiple(of: 10) ? 2026_12_31 : 2026_12_30)
+        let entry = Entry(day: day, meal: Meal(1), loggedAt: timestamp, line: FoodLine(food: food))
+        let record = EntryRecord(entry)
+        if index == 42 { record.payload = Data() }
+        context.insert(record)
+      }
+      try context.save()
+    }
+
+    let store = try Store(url: database)
+    try store.exportCSV(to: csv)
+    let expected = CSVExport.text(store.allEntries)
+    #expect(expected.components(separatedBy: "\r\n").count == 1_101)
+    #expect(try Data(contentsOf: csv) == Data(expected.utf8))
+
+    store.eraseEverything()
+    try store.exportCSV(to: csv)
+    #expect(try Data(contentsOf: csv) == Data(CSVExport.text([]).utf8))
+  }
+
+  @Test func failedPublishCleansUpTemporaryFile() throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let destination = directory.appending(path: "existing")
+    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    #expect(throws: POSIXError.self) { try CSVExport.write([], to: destination) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["existing"])
   }
 }
