@@ -123,15 +123,17 @@ public struct KnownFood: Sendable, Identifiable {
 
   public func logs(_ days: [Day]) -> [DayLog] {
     _ = revision
-    if let first = days.min(), let last = days.max(), days.contains(where: { dayCache[$0.key] == nil }) {
-      let (low, high) = (first.key, last.key)
+    let missing = days.filter { dayCache[$0.key] == nil }
+    // A single miss uses log's equality fetch below. Batch only the other missing keys.
+    if missing.count > 1 {
+      let keys = missing.map(\.key)
       let records = (try? context.fetch(
         FetchDescriptor<EntryRecord>(
-          predicate: #Predicate { $0.dayKey >= low && $0.dayKey <= high }, sortBy: [SortDescriptor(\.loggedAt)]))) ?? []
+          predicate: #Predicate { keys.contains($0.dayKey) }, sortBy: [SortDescriptor(\.loggedAt)]))) ?? []
       let grouped = Dictionary(grouping: records.compactMap(\.value), by: \.day.key)
-      for day in days { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
+      for day in missing { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
     }
-    return days.map { log($0) }
+    return days.map { dayCache[$0.key] ?? log($0) }
   }
 
   public var allEntries: [Entry] {

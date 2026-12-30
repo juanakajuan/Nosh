@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 import Testing
 
@@ -35,6 +36,41 @@ private let egg = Food(
     store.update(entry)
     #expect(store.log(day).entries.isEmpty)
     #expect(store.log(day.adding(-1)).entries(in: Meal(3)).count == 1)
+  }
+
+  @Test func sparseLogsPreserveOrderAndRefreshBothDaysAfterMove() {
+    let earlier = day.adding(-40)
+    let empty = day.adding(-2)
+    let line = FoodLine(food: egg)
+    let late = store.add([line], to: Meal(2), on: day, at: day.date)
+    var moved = store.add([line], to: Meal(1), on: earlier, at: earlier.date)[0]
+    let days = [day, empty, earlier, day]
+    #expect(store.logs([]).isEmpty)
+    let logs = store.logs(days)
+    #expect(logs.map(\.day) == days)
+    #expect(logs.map(\.entries) == [late, [], [moved], late])
+
+    moved.day = day
+    store.update(moved)
+    let sorted = [moved] + late
+    #expect(store.logs(days).map(\.entries) == [sorted, [], [], sorted])
+    store.delete(late)
+    #expect(store.logs([earlier, day]).map(\.entries) == [[], [moved]])
+  }
+
+  @Test func warmLogsObserveEditsEvenWhenWidgetReloadsToday() async {
+    let days = Day.today.trailing(7)
+    _ = store.logs(days)
+    await confirmation("warm logs invalidated") { changed in
+      withObservationTracking {
+        _ = store.logs(days)
+      } onChange: {
+        changed()
+      }
+      let entries = store.add([FoodLine(food: egg)], to: Meal(1), on: .today)
+      _ = store.log(.today)
+      #expect(store.logs(days).last?.entries == entries)
+    }
   }
 
   @Test func recipeDividesIntoServings() {
