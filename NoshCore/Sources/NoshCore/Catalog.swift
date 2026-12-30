@@ -1,0 +1,232 @@
+import Foundation
+import SQLite3
+
+public struct Restaurant: Hashable, Sendable, Identifiable {
+  public let name: String
+  public let itemCount: Int
+  public var id: String { name }
+}
+
+public struct SearchResults: Sendable {
+  /// Set when the query names a chain, so the screen can offer its whole menu.
+  public var restaurant: Restaurant?
+  public var foods: [Food] = []
+  public init(restaurant: Restaurant? = nil, foods: [Food] = []) {
+    self.restaurant = restaurant
+    self.foods = foods
+  }
+}
+
+/// The bundled read-only food database: USDA foods and restaurant menus, searched on the device.
+public actor Catalog {
+  private nonisolated(unsafe) let db: OpaquePointer
+  public nonisolated let restaurants: [Restaurant]
+  private let restaurantKeys: [String: Restaurant]
+
+  public enum Failure: Error { case cannotOpen(String) }
+
+  public init(url: URL) throws {
+    var handle: OpaquePointer?
+    let uri = "file:\(url.path(percentEncoded: true))?immutable=1"
+    guard sqlite3_open_v2(uri, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
+      let handle
+    else { throw Failure.cannotOpen(url.path) }
+    db = handle
+    var list: [Restaurant] = []
+    try Self.query(handle, "SELECT name, item_count FROM restaurant ORDER BY name COLLATE NOCASE", []) { row in
+      list.append(Restaurant(name: Self.text(row, 0) ?? "", itemCount: Int(sqlite3_column_int(row, 1))))
+    }
+    restaurants = list
+    var keys: [String: Restaurant] = [:]
+    for r in list { keys[SearchText.words(r.name).joined()] = r }
+    let aliases = [
+      "cfa": "Chick-fil-A", "chickfila": "Chick-fil-A", "chickfilet": "Chick-fil-A", "mcd": "McDonald's",
+      "mcds": "McDonald's", "bk": "Burger King", "dunkindonuts": "Dunkin'", "innout": "In-N-Out Burger",
+      "sbux": "Starbucks", "panera": "Panera Bread", "tacobell": "Taco Bell", "dq": "Dairy Queen",
+      "panda": "Panda Express", "popeye": "Popeyes", "longhorn": "LongHorn Steakhouse", "outback": "Outback Steakhouse",
+      "papajohn": "Papa John's", "jerseymikes": "Jersey Mike's Subs", "potbelly": "Potbelly Sandwich Shop",
+      "checkers": "Checkers & Rally's", "rallys": "Checkers & Rally's", "steaknshake": "Steak 'N Shake",
+    ]
+    for (alias, name) in aliases { keys[alias] = list.first { $0.name == name } ?? keys[alias] }
+    restaurantKeys = keys
+  }
+
+  deinit { sqlite3_close_v2(db) }
+
+  /// Finds a chain named anywhere in the text and returns the words left over.
+  public nonisolated func splitRestaurant(_ text: String) -> (restaurant: Restaurant, rest: String)? {
+    let words = SearchText.words(text)
+    for length in stride(from: min(5, words.count), through: 1, by: -1) {
+      for start in 0...(words.count - length) {
+        if let hit = restaurantKeys[words[start..<start + length].joined()] {
+          let rest = Array(words[..<start]) + Array(words[(start + length)...])
+          return (hit, SearchText.contentWords(rest.joined(separator: " ")).joined(separator: " "))
+        }
+      }
+    }
+    return nil
+  }
+
+  public func search(_ text: String, in brand: String? = nil, limit: Int = 40) -> SearchResults {
+    if let brand { return SearchResults(foods: match(text, brand: brand, limit: limit)) }
+    if let (restaurant, rest) = splitRestaurant(text) {
+      if rest.isEmpty { return SearchResults(restaurant: restaurant, foods: menu(restaurant.name, limit: limit)) }
+      let own = match(rest, brand: restaurant.name, limit: limit)
+      let seen = Set(own.map(\.id))
+      return SearchResults(
+        restaurant: restaurant, foods: own + match(text, brand: nil, limit: limit).filter { !seen.contains($0.id) })
+    }
+    return SearchResults(foods: match(text, brand: nil, limit: limit))
+  }
+
+  public func menu(_ brand: String, limit: Int = 5000) -> [Food] {
+    foods("SELECT \(Self.columns) FROM food WHERE brand = ? ORDER BY rank DESC, name LIMIT \(limit)", [brand])
+  }
+
+  // MARK: Matching
+
+  private static let columns =
+    "key, source, name, brand, category, kcal, protein, carbs, fat, fiber, sugar, satfat, sodium, cholesterol, potassium, servings, rank"
+
+  private func match(_ text: String, brand: String?, limit: Int, loose: Bool = true) -> [Food] {
+    let words = SearchText.contentWords(text)
+    guard !words.isEmpty else { return [] }
+    let all = run(words, joined: " AND ", brand: brand)
+    // A looser pass keeps a typo or an extra word from giving an empty screen.
+    let found = loose && all.isEmpty && words.count > 1 ? run(words, joined: " OR ", brand: brand) : all
+    return found.map { ($0.food, Self.score($0.food, rank: $0.rank, words: words, inChain: brand != nil)) }
+      .sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
+  }
+
+  private func run(_ words: [String], joined: String, brand: String?) -> [(food: Food, rank: Double)] {
+    let terms = words.map { word -> String in
+      let own = "\"\(word)\"*"
+      guard let other = SearchText.synonyms[word] else { return own }
+      return "(\(own) OR \"\(other)\")"
+    }.joined(separator: joined)
+    let filter = brand == nil ? "" : "AND f.brand = ?"
+    let sql = """
+      SELECT \(Self.columns.split(separator: ", ").map { "f.\($0)" }.joined(separator: ", "))
+      FROM food_fts JOIN food f ON f.id = food_fts.rowid
+      WHERE food_fts MATCH ? \(filter) ORDER BY bm25(food_fts) - 6 * f.rank LIMIT 150
+      """
+    var out: [(Food, Double)] = []
+    try? Self.query(db, sql, [terms] + (brand.map { [$0] } ?? [])) { row in
+      if let food = Self.food(row) { out.append((food, sqlite3_column_double(row, 16))) }
+    }
+    return out
+  }
+
+  /// Prefers names that are mostly the query, start with it, and are common foods.
+  static func score(_ food: Food, rank: Double, words: [String], inChain: Bool = false) -> Double {
+    let brandWords = Set(food.brand.map { SearchText.words($0) } ?? [])
+    let full = SearchText.words(food.name)
+    // "Chick Fil a Chicken Sandwich" competes as "Chicken Sandwich": the chain's name adds nothing.
+    let own = full.filter { !brandWords.contains($0) }
+    let name = own.isEmpty ? full : own
+    let wanted = words.map { SearchText.synonyms[$0].map { SearchText.words($0) } ?? [] }
+    func covers(_ word: String, _ alternates: [String], _ n: String) -> Double {
+      if n == word || n == word + "s" || n + "s" == word || alternates.contains(n) { return 1 }
+      return n.hasPrefix(word) ? 0.5 : 0
+    }
+    var hit = 0.0
+    for (word, alternates) in zip(words, wanted) { hit += name.map { covers(word, alternates, $0) }.max() ?? 0 }
+    let coverage = hit / Double(words.count)
+    let focus = hit / Double(max(name.count, 1))
+    let starts = name.first.map { covers(words[0], wanted[0], $0) } ?? 0
+    var score = coverage * 2 + min(focus, 1) + starts * 0.6 + rank * 1.6
+    if food.brand != nil {
+      if !inChain { score -= 0.8 }
+      if own.count < full.count { score += 0.15 }
+      if name.contains("medium") || name.contains("regular") { score += 0.2 }
+      if name.contains("deluxe") && !words.contains("deluxe") { score -= 0.1 }
+      if name.contains("kids") && !words.contains("kids") { score -= 0.5 }
+    }
+    return score
+  }
+
+  // MARK: SQLite
+
+  private func foods(_ sql: String, _ values: [String]) -> [Food] {
+    var out: [Food] = []
+    try? Self.query(db, sql, values) { row in Self.food(row).map { out.append($0) } }
+    return out
+  }
+
+  private static func query(_ db: OpaquePointer, _ sql: String, _ values: [String], row: (OpaquePointer) -> Void) throws {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
+      throw Failure.cannotOpen(String(cString: sqlite3_errmsg(db)))
+    }
+    defer { sqlite3_finalize(statement) }
+    let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    for (i, value) in values.enumerated() { sqlite3_bind_text(statement, Int32(i + 1), value, -1, transient) }
+    while sqlite3_step(statement) == SQLITE_ROW { row(statement) }
+  }
+  private static func text(_ row: OpaquePointer, _ i: Int32) -> String? {
+    sqlite3_column_text(row, i).map { String(cString: $0) }
+  }
+  private static func number(_ row: OpaquePointer, _ i: Int32) -> Double? {
+    sqlite3_column_type(row, i) == SQLITE_NULL ? nil : sqlite3_column_double(row, i)
+  }
+  private static func food(_ row: OpaquePointer) -> Food? {
+    guard let key = text(row, 0), let source = text(row, 1).flatMap(FoodSource.init), let name = text(row, 2) else {
+      return nil
+    }
+    let servings = text(row, 15).flatMap { try? JSONDecoder().decode([Serving].self, from: Data($0.utf8)) } ?? []
+    return Food(
+      id: key, source: source, name: name, brand: text(row, 3), category: text(row, 4),
+      base: Nutrients(
+        calories: number(row, 5) ?? 0, protein: number(row, 6) ?? 0, carbs: number(row, 7) ?? 0,
+        fat: number(row, 8) ?? 0, fiber: number(row, 9), sugar: number(row, 10), saturatedFat: number(row, 11),
+        sodium: number(row, 12), cholesterol: number(row, 13), potassium: number(row, 14)),
+      servings: servings)
+  }
+}
+
+extension Catalog {
+  public struct Suggestion: Sendable, Identifiable, Hashable {
+    public let part: PhrasePart
+    public let line: FoodLine
+    public var id: String { part.query + line.food.id }
+  }
+
+  /// Turns "chick-fil-a sandwich, fries and a coke" into one best food per item. A chain named once
+  /// applies to the items after it. Empty when the text is a single food.
+  public func breakdown(_ text: String) -> [Suggestion] {
+    var parts = Phrase.parts(text).flatMap { p -> [PhrasePart] in
+      let soft = Phrase.softParts(p.query)
+      guard soft.count > 1, !matchesWhole(p.query) else { return [p] }
+      var first = soft[0]
+      first.quantity = first.quantity ?? p.quantity
+      first.unit = first.unit ?? p.unit
+      return [first] + soft.dropFirst()
+    }
+    guard parts.count > 1 else { return [] }
+    var chain: Restaurant?
+    var out: [Suggestion] = []
+    parts = Array(parts.prefix(12))
+    for part in parts {
+      var query = part.query
+      if let (restaurant, rest) = splitRestaurant(query) {
+        chain = restaurant
+        if rest.isEmpty { continue }
+        query = rest
+      }
+      let weighed = part.unit.map { ["g", "oz", "lb", "cup"].contains($0) } ?? false
+      func usable(_ foods: [Food]) -> Food? {
+        weighed ? foods.first { $0.servings.contains { $0.grams != nil } } : foods.first
+      }
+      let own = chain.flatMap { usable(match(query, brand: $0.name, limit: 20, loose: false)) }
+      let best = own ?? usable(match(query, brand: nil, limit: 40))
+      if let best { out.append(Suggestion(part: part, line: FoodLine(food: best, portion: best.portion(for: part)))) }
+    }
+    return out
+  }
+
+  private func matchesWhole(_ query: String) -> Bool {
+    let split = splitRestaurant(query)
+    let words = SearchText.contentWords(split?.rest ?? query)
+    return !words.isEmpty && !run(words, joined: " AND ", brand: split?.restaurant.name).isEmpty
+  }
+}

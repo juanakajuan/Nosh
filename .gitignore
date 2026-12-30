@@ -1,0 +1,9 @@
+.DS_Store
+build/
+.build/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+tools/.cache/
+__pycache__/
+.verify/

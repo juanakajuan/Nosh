@@ -1,0 +1,311 @@
+import Foundation
+import Observation
+import SwiftData
+
+@Model final class EntryRecord {
+  var id: UUID = UUID()
+  var dayKey: Int = 0
+  var meal: String = ""
+  var loggedAt: Date = Date()
+  var payload: Data = Data()
+  init(_ entry: Entry) {
+    id = entry.id
+    apply(entry)
+  }
+  func apply(_ entry: Entry) {
+    dayKey = entry.day.key
+    meal = entry.meal.rawValue
+    loggedAt = entry.loggedAt
+    payload = encode(entry.line)
+  }
+  var value: Entry? {
+    guard let line = try? JSONDecoder().decode(FoodLine.self, from: payload) else { return nil }
+    return Entry(
+      id: id, day: Day(key: dayKey), meal: Meal(rawValue: meal) ?? .snacks, loggedAt: loggedAt, line: line)
+  }
+}
+
+/// Everything known about a food the person has touched: their own foods, favorites, and how they last logged it.
+@Model final class FoodRecord {
+  var foodID: String = ""
+  var barcode: String?
+  var payload: Data = Data()
+  var isCustom: Bool = false
+  var isFavorite: Bool = false
+  var useCount: Int = 0
+  var lastUsed: Date = Date.distantPast
+  var lastPortion: Data?
+  var mealCounts: [String: Int] = [:]
+  init(_ food: Food) {
+    foodID = food.id
+    barcode = food.barcode
+    payload = encode(food)
+  }
+}
+
+@Model final class DishRecord {
+  var id: UUID = UUID()
+  var kind: String = ""
+  var updatedAt: Date = Date()
+  var payload: Data = Data()
+  init(_ dish: Dish) {
+    id = dish.id
+    kind = dish.kind.rawValue
+    payload = encode(dish)
+  }
+}
+
+private func encode(_ value: some Encodable) -> Data { try! JSONEncoder().encode(value) }
+
+/// What the app remembers about a food, as a value.
+public struct KnownFood: Sendable, Identifiable {
+  public let food: Food
+  public let portion: Portion
+  public let isCustom: Bool
+  public let isFavorite: Bool
+  public let useCount: Int
+  public let lastUsed: Date
+  let mealCounts: [String: Int]
+  public var id: String { food.id }
+  public var line: FoodLine { FoodLine(food: food, portion: portion) }
+}
+
+/// The only reader and writer of saved data. Views get value types and call methods here to change anything.
+@MainActor @Observable public final class Store {
+  @ObservationIgnored private let context: ModelContext
+  @ObservationIgnored private var dayCache: [Int: DayLog] = [:]
+  private var foods: [String: KnownFood] = [:]
+  public private(set) var dishes: [Dish] = []
+  /// Goes up on every diary change. Reading a day also reads this, which keeps views current.
+  public private(set) var revision = 0
+  @ObservationIgnored public var onChange: (() -> Void)?
+
+  public init(inMemory: Bool = false) throws {
+    let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
+    let config = ModelConfiguration("Nosh", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+    context = ModelContext(try ModelContainer(for: schema, configurations: config))
+    context.autosaveEnabled = false
+    for record in try context.fetch(FetchDescriptor<FoodRecord>()) { cache(record) }
+    try loadDishes()
+  }
+
+  // MARK: Diary
+
+  public func log(_ day: Day) -> DayLog {
+    _ = revision
+    if let hit = dayCache[day.key] { return hit }
+    let key = day.key
+    let records = (try? context.fetch(
+      FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.dayKey == key }, sortBy: [SortDescriptor(\.loggedAt)])))
+    let result = DayLog(day: day, entries: (records ?? []).compactMap(\.value))
+    dayCache[key] = result
+    return result
+  }
+
+  public func logs(_ days: [Day]) -> [DayLog] {
+    _ = revision
+    if let first = days.min(), let last = days.max(), days.contains(where: { dayCache[$0.key] == nil }) {
+      let (low, high) = (first.key, last.key)
+      let records = (try? context.fetch(
+        FetchDescriptor<EntryRecord>(
+          predicate: #Predicate { $0.dayKey >= low && $0.dayKey <= high }, sortBy: [SortDescriptor(\.loggedAt)]))) ?? []
+      let grouped = Dictionary(grouping: records.compactMap(\.value), by: \.day.key)
+      for day in days { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
+    }
+    return days.map { log($0) }
+  }
+
+  public var allEntries: [Entry] {
+    ((try? context.fetch(FetchDescriptor<EntryRecord>(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)]))) ?? [])
+      .compactMap(\.value)
+  }
+
+  @discardableResult
+  public func add(_ lines: [FoodLine], to meal: Meal, on day: Day, at date: Date = Date()) -> [Entry] {
+    let entries = lines.enumerated().map { index, line in
+      Entry(day: day, meal: meal, loggedAt: date.addingTimeInterval(Double(index) / 1000), line: line)
+    }
+    for entry in entries {
+      context.insert(EntryRecord(entry))
+      remember(entry)
+    }
+    commit(entries.map(\.day))
+    return entries
+  }
+
+  public func update(_ entry: Entry) {
+    guard let record = record(entry.id) else { return }
+    let oldDay = Day(key: record.dayKey)
+    record.apply(entry)
+    if let food = foodRecord(entry.line.food.id) {
+      food.lastPortion = encode(entry.line.portion)
+      cache(food)
+    }
+    commit([oldDay, entry.day])
+  }
+
+  public func delete(_ entries: [Entry]) {
+    for entry in entries { record(entry.id).map(context.delete) }
+    commit(entries.map(\.day))
+  }
+
+  /// Puts deleted entries back exactly as they were.
+  public func restore(_ entries: [Entry]) {
+    for entry in entries where record(entry.id) == nil { context.insert(EntryRecord(entry)) }
+    commit(entries.map(\.day))
+  }
+
+  // MARK: Foods
+
+  public func known(_ id: String) -> KnownFood? { foods[id] }
+
+  /// The food in the amount the person used last time, or its default amount.
+  public func line(for food: Food) -> FoodLine { FoodLine(food: food, portion: foods[food.id]?.portion) }
+
+  public func food(barcode: String) -> Food? {
+    let variants = Barcode.variants(barcode)
+    return foods.values.filter { $0.food.barcode.map(variants.contains) ?? false }
+      .max { ($0.isCustom ? 1 : 0, $0.lastUsed) < ($1.isCustom ? 1 : 0, $1.lastUsed) }?.food
+  }
+
+  public var customFoods: [Food] {
+    foods.values.filter(\.isCustom).map(\.food).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+  public var favorites: [KnownFood] {
+    foods.values.filter(\.isFavorite).sorted { $0.lastUsed > $1.lastUsed }
+  }
+  public var recents: [KnownFood] {
+    foods.values.filter { $0.useCount > 0 }.sorted { $0.lastUsed > $1.lastUsed }
+  }
+
+  /// Foods most likely wanted for this meal: what is eaten at it often, weighted toward the last few weeks.
+  public func suggestions(for meal: Meal, now: Date = Date(), limit: Int = 12) -> [KnownFood] {
+    func score(_ k: KnownFood) -> Double {
+      let days = max(0, now.timeIntervalSince(k.lastUsed) / 86_400)
+      let habit = Double(k.mealCounts[meal.rawValue] ?? 0) * 3 + Double(k.useCount)
+      return log2(1 + habit) * exp(-days / 21) + (k.isFavorite ? 0.5 : 0)
+    }
+    return Array(foods.values.filter { $0.useCount > 0 }.map { ($0, score($0)) }
+      .sorted { ($0.1, $0.0.id) > ($1.1, $1.0.id) }.prefix(limit).map(\.0))
+  }
+
+  /// Foods the person has saved or logged whose name or brand holds every word.
+  public func searchKnown(_ query: String, limit: Int = 8) -> [KnownFood] {
+    let words = SearchText.words(query)
+    guard !words.isEmpty else { return [] }
+    return Array(foods.values.filter { known in
+      guard known.isCustom || known.isFavorite || known.useCount > 0 else { return false }
+      let have = SearchText.words(known.food.name + " " + (known.food.brand ?? ""))
+      return words.allSatisfy { w in have.contains { $0.hasPrefix(w) } }
+    }.sorted { ($0.useCount, $0.lastUsed) > ($1.useCount, $1.lastUsed) }.prefix(limit))
+  }
+
+  public func saveCustom(_ food: Food) {
+    let record = upsert(food)
+    record.isCustom = true
+    cache(record)
+    save()
+  }
+
+  public func deleteCustom(_ id: String) {
+    guard let record = foodRecord(id) else { return }
+    context.delete(record)
+    foods[id] = nil
+    save()
+  }
+
+  public func toggleFavorite(_ food: Food) {
+    let record = foodRecord(food.id) ?? upsert(food)
+    record.isFavorite.toggle()
+    cache(record)
+    save()
+  }
+
+  /// Keeps a scanned product so the next scan works offline.
+  public func cacheScan(_ food: Food) {
+    guard foods[food.id] == nil else { return }
+    cache(upsert(food))
+    save()
+  }
+
+  // MARK: Dishes
+
+  public func save(_ dish: Dish) {
+    let id = dish.id
+    if let record = try? context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).first {
+      record.payload = encode(dish)
+      record.updatedAt = Date()
+    } else {
+      context.insert(DishRecord(dish))
+    }
+    save()
+    try? loadDishes()
+  }
+
+  public func delete(_ dish: Dish) {
+    let id = dish.id
+    try? context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).forEach(context.delete)
+    save()
+    try? loadDishes()
+  }
+
+  public func eraseEverything() {
+    try? context.fetch(FetchDescriptor<EntryRecord>()).forEach(context.delete)
+    try? context.fetch(FetchDescriptor<FoodRecord>()).forEach(context.delete)
+    try? context.fetch(FetchDescriptor<DishRecord>()).forEach(context.delete)
+    foods = [:]
+    dishes = []
+    dayCache = [:]
+    commit([])
+  }
+
+  // MARK: Private
+
+  private func record(_ id: UUID) -> EntryRecord? {
+    try? context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.id == id })).first
+  }
+  private func foodRecord(_ id: String) -> FoodRecord? {
+    try? context.fetch(FetchDescriptor<FoodRecord>(predicate: #Predicate { $0.foodID == id })).first
+  }
+  private func upsert(_ food: Food) -> FoodRecord {
+    if let record = foodRecord(food.id) {
+      record.payload = encode(food)
+      record.barcode = food.barcode
+      return record
+    }
+    let record = FoodRecord(food)
+    context.insert(record)
+    return record
+  }
+  private func remember(_ entry: Entry) {
+    guard entry.line.food.source != .quick else { return }
+    let record = foodRecord(entry.line.food.id) ?? upsert(entry.line.food)
+    record.useCount += 1
+    record.lastUsed = max(record.lastUsed, entry.loggedAt)
+    record.lastPortion = encode(entry.line.portion)
+    record.mealCounts[entry.meal.rawValue, default: 0] += 1
+    cache(record)
+  }
+  private func cache(_ record: FoodRecord) {
+    guard let food = try? JSONDecoder().decode(Food.self, from: record.payload) else { return }
+    let last = record.lastPortion.flatMap { try? JSONDecoder().decode(Portion.self, from: $0) }
+    // An edited food can lose the serving that was used last. Fall back instead of logging a stale scale.
+    let portion = last.flatMap { food.servings.contains($0.serving) ? $0 : nil } ?? food.defaultPortion
+    foods[food.id] = KnownFood(
+      food: food, portion: portion, isCustom: record.isCustom, isFavorite: record.isFavorite,
+      useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: record.mealCounts)
+  }
+  private func loadDishes() throws {
+    dishes = try context.fetch(FetchDescriptor<DishRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
+      .compactMap { try? JSONDecoder().decode(Dish.self, from: $0.payload) }
+  }
+  private func commit(_ days: [Day]) {
+    for day in days { dayCache[day.key] = nil }
+    save()
+    revision += 1
+    onChange?()
+  }
+  private func save() {
+    do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
+  }
+}
