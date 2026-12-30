@@ -12,7 +12,7 @@ Needs Xcode 26 or later and XcodeGen (`brew install xcodegen`).
 
 Once it is set up, `scripts/deploy.sh ios` builds, installs and opens it on your paired iPhone.
 
-`tools/build.sh [simulator id]` builds from the terminal. `swift test --package-path NoshCore` runs the tests.
+`tools/build.sh [simulator id]` builds from the terminal without generating an editor index. With no simulator ID it targets the host architecture. Use `NOSH_UNIVERSAL_SIM=1 tools/build.sh` to check both architectures. `swift test --package-path NoshCore` runs the tests.
 Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to open a screen.
 
 ## Where foods come from
