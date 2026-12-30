@@ -19,6 +19,24 @@ private let egg = Food(
     #expect(store.suggestions(for: Meal(1)).map(\.id) == ["usda:1"])
   }
 
+  @Test func suggestionsBreakTiesAcrossBatchesAndDecayAtTheRequestedTime() {
+    for i in 10...39 {
+      var food = egg
+      food.id = "food-\(i)"
+      store.add([FoodLine(food: food)], to: Meal(1), on: day, at: day.date)
+    }
+    store.add([FoodLine(food: egg)], to: Meal(2), on: day, at: day.date)
+    store.toggleFavorite(egg)
+
+    let tied = (10...39).reversed().map { "food-\($0)" }
+    for limit in [0, 1, 3, 12, 16, Int.max] {
+      let result = store.suggestions(for: Meal(1), now: day.date, limit: limit)
+      #expect(result.map(\.id) == Array((tied + [egg.id]).prefix(limit)))
+    }
+    #expect(store.suggestions(for: Meal(2), now: day.date, limit: 1).first?.id == egg.id)
+    #expect(store.suggestions(for: Meal(1), now: day.adding(90).date, limit: 1).first?.id == egg.id)
+  }
+
   @Test func deleteAndRestoreRoundTrips() {
     let added = store.add([FoodLine(food: egg)], to: Meal(2), on: day)
     store.delete(added)
