@@ -8,7 +8,7 @@ let catalog = try! Catalog(
 
 @Suite struct CatalogTests {
   @Test(arguments: [
-    ("banana", "Banana, raw"), ("mcdonalds big mac", "Big Mac"), ("medium fries chick-fil-a", "Waffle Potato Fries, Medium"),
+    ("banana", "Banana, raw"), ("mcdonalds big mac", "Big Mac"), ("medium fries chick-fil-a", "Waffle Fries, Medium"),
     ("coke chick fil a", "Coca Cola"), ("eggs", "Egg"), ("peanut butter", "Peanut butter"), ("wendys chili", "Chili"),
   ])
   func obviousFoodIsNearTheTop(query: String, expected: String) async {
@@ -25,7 +25,7 @@ let catalog = try! Catalog(
   @Test func oneChainCoversTheWholeOrder() async {
     let order = await catalog.breakdown("chick-fil-a chicken sandwich, medium waffle fries and a medium coke")
     #expect(order.map(\.line.food.brand) == ["Chick-fil-A", "Chick-fil-A", "Chick-fil-A"], "\(order.map(\.line.food.name))")
-    #expect(order[1].line.food.name == "Waffle Potato Fries, Medium")
+    #expect(order[1].line.food.name == "Waffle Fries, Medium")
     #expect(order[2].line.nutrients.calories == 190)
   }
 
@@ -44,7 +44,15 @@ let catalog = try! Catalog(
 
   @Test func dictatedOrderPicksOrdinaryItems() async {
     let order = await catalog.breakdown("a chick-fil-a sandwich with fries and a drink")
-    #expect(order.map(\.line.food.name) == ["Chicken Sandwich", "Waffle Potato Fries, Medium", "Coca Cola, Medium"])
+    #expect(order.map(\.line.food.name) == ["Chicken Sandwich", "Waffle Fries, Medium", "Coca Cola, Medium"])
+  }
+
+  @Test func modernChainsAreSearchable() async {
+    for (query, expectedBrand) in [("cava", "Cava"), ("sweetgreen", "Sweetgreen"), ("shake shack", "Shake Shack")] {
+      let results = await catalog.search(query)
+      #expect(results.restaurant?.name == expectedBrand, "\(query)")
+      #expect(results.foods.count > 20, "\(query)")
+    }
   }
 
   @Test func genericWordsPreferGenericFoods() async {

@@ -67,15 +67,23 @@ def main() -> int:
         # Row counts
         usda_cnt = conn.execute("SELECT COUNT(*) FROM food WHERE source='usda'").fetchone()[0]
         rest_cnt = conn.execute("SELECT COUNT(*) FROM food WHERE source='restaurant'").fetchone()[0]
+        on_cnt = conn.execute("SELECT COUNT(*) FROM food WHERE key LIKE 'on:%'").fetchone()[0]
         brand_cnt = conn.execute("SELECT COUNT(*) FROM restaurant").fetchone()[0]
-        print(f"Counts: usda={usda_cnt}, restaurant={rest_cnt}, brands={brand_cnt}")
+        print(f"Counts: usda={usda_cnt}, restaurant={rest_cnt} (opennutrition={on_cnt}), brands={brand_cnt}")
 
-        if usda_cnt <= 10000:
-            fail(f"Expected usda > 10000, got {usda_cnt}")
-        if rest_cnt <= 20000:
-            fail(f"Expected restaurant > 20000, got {rest_cnt}")
-        if brand_cnt < 90:
-            fail(f"Expected brands >= 90, got {brand_cnt}")
+        if usda_cnt <= 13000:
+            fail(f"Expected usda > 13000 (with Foundation Foods), got {usda_cnt}")
+        if rest_cnt <= 25000:
+            fail(f"Expected restaurant > 25000, got {rest_cnt}")
+        if on_cnt <= 3500:
+            fail(f"Expected OpenNutrition rows > 3500, got {on_cnt}")
+        if brand_cnt < 100:
+            fail(f"Expected brands >= 100, got {brand_cnt}")
+
+        for chain in ("Cava", "Sweetgreen", "Shake Shack"):
+            row = conn.execute("SELECT item_count FROM restaurant WHERE name=?", (chain,)).fetchone()
+            if not row or row["item_count"] <= 0:
+                fail(f"Expected modern chain '{chain}' in restaurant table")
 
         # Macros & servings validation
         bad_macros = conn.execute(
@@ -159,27 +167,31 @@ def main() -> int:
         if not (70 <= ekcal <= 90):
             fail(f"Spot check egg default kcal out of range: {ekcal:.1f}")
 
-        # 3. Chick-fil-A "Waffle Potato Fries, Medium" = 360 kcal, 18 fat, 43 carbs, 5 protein
+        # 3. Chick-fil-A "Waffle Fries, Medium" (OpenNutrition 2025) = 420 kcal, 24 fat, 45 carbs, 5 protein
         cfa = conn.execute(
             """
-            SELECT brand, name, kcal, fat, carbs, protein
+            SELECT key, brand, name, kcal, fat, carbs, protein
             FROM food
-            WHERE brand='Chick-fil-A' AND name='Waffle Potato Fries, Medium'
+            WHERE brand='Chick-fil-A' AND name='Waffle Fries, Medium'
             """
         ).fetchone()
         if not cfa:
-            fail("Spot check: Chick-fil-A Waffle Potato Fries, Medium not found")
-        print(f"Spot check CFA fries: {cfa['brand']} - {cfa['name']} | kcal={cfa['kcal']} F={cfa['fat']} C={cfa['carbs']} P={cfa['protein']}")
-        if (cfa["kcal"], cfa["fat"], cfa["carbs"], cfa["protein"]) != (360, 18, 43, 5):
-            fail(f"Spot check CFA fries mismatch: {dict(cfa)}")
+            fail("Spot check: Chick-fil-A Waffle Fries, Medium not found")
+        print(f"Spot check CFA fries: {cfa['brand']} - {cfa['name']} ({cfa['key']}) | kcal={cfa['kcal']} F={cfa['fat']} C={cfa['carbs']} P={cfa['protein']}")
+        if not cfa["key"].startswith("on:"):
+            fail(f"Spot check CFA fries expected OpenNutrition key, got {cfa['key']}")
+        if not (400 <= cfa["kcal"] <= 440 and 22 <= cfa["fat"] <= 26 and 43 <= cfa["carbs"] <= 47 and 4 <= cfa["protein"] <= 6):
+            fail(f"Spot check CFA fries out of range: {dict(cfa)}")
 
-        # 4. McDonald's has an item containing "Big Mac"
+        # 4. McDonald's OpenNutrition "Big Mac" (~580 kcal)
         bm = conn.execute(
-            "SELECT brand, name, kcal FROM food WHERE brand=\"McDonald's\" AND name LIKE '%Big Mac%'"
-        ).fetchall()
+            "SELECT key, brand, name, kcal FROM food WHERE brand=\"McDonald's\" AND name='Big Mac'"
+        ).fetchone()
         if not bm:
             fail("Spot check: McDonald's Big Mac not found")
-        print(f"Spot check Big Mac: {bm[0]['brand']} - {bm[0]['name']} ({bm[0]['kcal']} kcal), {len(bm)} matches")
+        print(f"Spot check Big Mac: {bm['brand']} - {bm['name']} ({bm['key']}, {bm['kcal']} kcal)")
+        if not bm["key"].startswith("on:") or not (550 <= bm["kcal"] <= 610):
+            fail(f"Spot check Big Mac unexpected: {dict(bm)}")
 
         # 5. Olive oil has a tablespoon serving of 13-14.5 g
         oils = conn.execute(

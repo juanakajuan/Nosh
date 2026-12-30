@@ -19,8 +19,8 @@ Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to
 
 | Source | What | Where it lives |
 | --- | --- | --- |
-| USDA FNDDS and SR Legacy | 13,012 everyday foods | in the app, works offline |
-| NYC Health MenuStat | 26,486 items from 96 US chains, **published in 2018** | in the app, works offline |
+| USDA Foundation Foods (2026), FNDDS (2024), and SR Legacy | 13,432 everyday foods | in the app, works offline |
+| OpenNutrition (2025.1) and NYC Health MenuStat (2018) | 29,969 items from 106 US chains | in the app, works offline |
 | Open Food Facts, then USDA Branded | packaged products and barcodes | looked up online, then remembered |
 
 `python3 tools/build_catalog.py` rebuilds `Nosh/Resources/catalog.sqlite`, and `python3 tools/check_catalog.py` checks it.
@@ -37,5 +37,5 @@ Colors live in `Nosh/Design/Theme.swift`. Neutrals have zero saturation. Color i
 
 The code is under the [MIT License](LICENSE). Two things in this repository are not covered by it:
 
-- The food data comes from USDA FoodData Central and NYC Health MenuStat. Products looked up online come from Open Food Facts under the Open Database License.
+- The offline food catalog combines USDA FoodData Central (Foundation Foods, FNDDS, and SR Legacy), NYC Health MenuStat, and [OpenNutrition](https://www.opennutrition.app) under the Open Database License (ODbL 1.0). Products looked up online come from Open Food Facts under the Open Database License.
 - `.claude/skills/impeccable` is [Impeccable](https://github.com/pbakaus/impeccable), under its own Apache 2.0 license.
