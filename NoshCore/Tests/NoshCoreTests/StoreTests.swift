@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import NoshCore
@@ -55,6 +57,58 @@ private let egg = Food(
     #expect(store.food(barcode: "16000275280") == nil)
   }
 
+  @Test func knownSearchTracksMembershipAndEditsEvenAfterAMiss() {
+    var food = egg
+    food.name = "Café Eggs"
+    food.brand = "Jo’s Kitchen"
+    store.cacheScan(food)
+    #expect(store.searchKnown("egg").isEmpty)
+    let changed = Mutex(false)
+    withObservationTracking {
+      #expect(store.searchKnown("egg").isEmpty)
+    } onChange: {
+      changed.withLock { $0 = true }
+    }
+    store.toggleFavorite(food)
+    #expect(changed.withLock { $0 })
+    #expect(store.searchKnown("jos CAF egg").map(\.id) == [food.id])
+    store.toggleFavorite(food)
+    #expect(store.searchKnown("egg").isEmpty)
+    food.name = "Toast"
+    food.brand = "Bakery"
+    store.saveCustom(food)
+    #expect(store.searchKnown("toast").count == 1)
+    food.name = "Bread"
+    food.brand = "Mill"
+    store.saveCustom(food)
+    #expect(store.searchKnown("toast").isEmpty)
+    #expect(store.searchKnown("bak").isEmpty)
+    #expect(store.searchKnown("mil br").first?.food == food)
+    store.deleteCustom(food.id)
+    #expect(store.searchKnown("br").isEmpty)
+    store.saveCustom(egg)
+    #expect(store.searchKnown("egg").count == 1)
+    store.eraseEverything()
+    #expect(store.searchKnown("egg").isEmpty)
+  }
+
+  @Test func knownSearchRanksBeforeLimitingAndReturnsCurrentPortions() {
+    var second = egg
+    second.id = "second"
+    let early = day.date
+    let late = early.addingTimeInterval(60)
+    store.add([FoodLine(food: egg)], to: Meal(1), on: day, at: early)
+    store.add([FoodLine(food: second)], to: Meal(1), on: day, at: late)
+    #expect(store.searchKnown("e", limit: 1).map(\.id) == [second.id])
+    var entry = store.add([FoodLine(food: egg)], to: Meal(1), on: day, at: early)[0]
+    #expect(store.searchKnown("e").map(\.id) == [egg.id, second.id])
+    entry.line.portion.quantity = 3
+    store.update(entry)
+    #expect(store.searchKnown("egg").first?.portion.quantity == 3)
+    #expect(store.searchKnown("e", limit: 0).isEmpty)
+    #expect(store.searchKnown("...").isEmpty)
+  }
+
   @Test func streakSurvivesAnUnfinishedToday() {
     let line = FoodLine(food: egg)
     for back in 1...3 { store.add([line], to: Meal(2), on: Day.today.adding(-back)) }
@@ -90,6 +144,7 @@ private let egg = Food(
     for _ in 1...2 {
       let store = try Store(url: url)
       #expect(store.log(day).entries.map(\.meal.number).sorted() == [1, 2, 3, 3])
+      #expect(store.searchKnown("eg").first?.useCount == 4)
       #expect(store.known("usda:1")?.mealCounts == ["3": 4])
     }
   }

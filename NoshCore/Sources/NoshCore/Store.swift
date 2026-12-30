@@ -75,6 +75,8 @@ public struct KnownFood: Sendable, Identifiable {
   @ObservationIgnored private let context: ModelContext
   @ObservationIgnored private var dayCache: [Int: DayLog] = [:]
   private var foods: [String: KnownFood] = [:]
+  @ObservationIgnored private var searchOrder: [String]?
+  @ObservationIgnored private var searchWords: [String: [String]] = [:]
   public private(set) var dishes: [Dish] = []
   /// Goes up on every diary change. Reading a day also reads this, which keeps views current.
   public private(set) var revision = 0
@@ -211,12 +213,24 @@ public struct KnownFood: Sendable, Identifiable {
   /// Foods the person has saved or logged whose name or brand holds every word.
   public func searchKnown(_ query: String, limit: Int = 8) -> [KnownFood] {
     let words = SearchText.words(query)
-    guard !words.isEmpty else { return [] }
-    return Array(foods.values.filter { known in
-      guard known.isCustom || known.isFavorite || known.useCount > 0 else { return false }
-      let have = SearchText.words(known.food.name + " " + (known.food.brand ?? ""))
-      return words.allSatisfy { w in have.contains { $0.hasPrefix(w) } }
-    }.sorted { ($0.useCount, $0.lastUsed) > ($1.useCount, $1.lastUsed) }.prefix(limit))
+    guard !words.isEmpty, limit > 0 else { return [] }
+    // Read the observable dictionary even on a cached miss.
+    let known = foods
+    var matches: [KnownFood] = []
+    for id in rankedFoodIDs() {
+      let have: [String]
+      if let cached = searchWords[id] {
+        have = cached
+      } else {
+        guard let food = known[id]?.food else { continue }
+        have = SearchText.words(food.name + " " + (food.brand ?? ""))
+        searchWords[id] = have
+      }
+      guard words.allSatisfy({ w in have.contains { $0.hasPrefix(w) } }), let item = known[id] else { continue }
+      matches.append(item)
+      if matches.count == limit { break }
+    }
+    return matches
   }
 
   public func saveCustom(_ food: Food) {
@@ -230,6 +244,8 @@ public struct KnownFood: Sendable, Identifiable {
     guard let record = foodRecord(id) else { return }
     context.delete(record)
     foods[id] = nil
+    searchOrder = nil
+    searchWords[id] = nil
     save()
   }
 
@@ -273,12 +289,25 @@ public struct KnownFood: Sendable, Identifiable {
     try? context.fetch(FetchDescriptor<FoodRecord>()).forEach(context.delete)
     try? context.fetch(FetchDescriptor<DishRecord>()).forEach(context.delete)
     foods = [:]
+    searchOrder = nil
+    searchWords = [:]
     dishes = []
     dayCache = [:]
     commit([])
   }
 
   // MARK: Private
+
+  private func rankedFoodIDs() -> [String] {
+    if let searchOrder { return searchOrder }
+    // Sort lightweight keys once. Stable sorting preserves dictionary order for ties.
+    let ids = foods.values.compactMap { item -> (id: String, count: Int, date: Date)? in
+      guard item.isCustom || item.isFavorite || item.useCount > 0 else { return nil }
+      return (item.id, item.useCount, item.lastUsed)
+    }.sorted { ($0.count, $0.date) > ($1.count, $1.date) }.map(\.id)
+    searchOrder = ids
+    return ids
+  }
 
   private func record(_ id: UUID) -> EntryRecord? {
     try? context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.id == id })).first
@@ -310,6 +339,8 @@ public struct KnownFood: Sendable, Identifiable {
     let last = record.lastPortion.flatMap { try? JSONDecoder().decode(Portion.self, from: $0) }
     // An edited food can lose the serving that was used last. Fall back instead of logging a stale scale.
     let portion = last.flatMap { food.servings.contains($0.serving) ? $0 : nil } ?? food.defaultPortion
+    searchOrder = nil
+    if !searchWords.isEmpty { searchWords[food.id] = nil }
     foods[food.id] = KnownFood(
       food: food, portion: portion, isCustom: record.isCustom, isFavorite: record.isFavorite,
       useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: record.mealCounts)
