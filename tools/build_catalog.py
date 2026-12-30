@@ -232,7 +232,22 @@ def download_menustat(dest: Path) -> None:
         print(f"Using cached {dest.name} ({dest.stat().st_size / 1e6:.2f} MB)")
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    rows: list[dict] = []
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    count = 0
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("[")
+        for page in menustat_pages():
+            if count:
+                f.write(", ")
+            f.write(json.dumps(page)[1:-1])
+            count += len(page)
+            print(f"  MenuStat fetched {count} rows ...")
+        f.write("]")
+    tmp.replace(dest)
+    print(f"Cached {dest.name} ({count} rows, {dest.stat().st_size / 1e6:.2f} MB)")
+
+
+def menustat_pages():
     limit = 1000
     offset = 0
     while True:
@@ -250,17 +265,10 @@ def download_menustat(dest: Path) -> None:
             page = json.loads(resp.read().decode("utf-8"))
         if not page:
             break
-        rows.extend(page)
-        if len(rows) % 5000 == 0 or len(page) < limit:
-            print(f"  MenuStat fetched {len(rows)} rows ...")
+        yield page
         if len(page) < limit:
             break
         offset += limit
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(rows, f)
-    tmp.replace(dest)
-    print(f"Cached {dest.name} ({len(rows)} rows, {dest.stat().st_size / 1e6:.2f} MB)")
 
 
 def find_zip_member(zf: zipfile.ZipFile, filename: str) -> str | None:
@@ -741,16 +749,34 @@ def is_alcohol_item(name: str, category: str) -> bool:
     return False
 
 
-def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str]]:
-    with open(json_path, "r", encoding="utf-8") as f:
-        raw_rows = json.load(f)
+def menustat_rows(path: Path):
+    # Keep the existing JSON array cache, but retain only one decoded row at a time.
+    text = path.read_text(encoding="utf-8")
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r"[ \n\r\t]*")
 
-    # Collect chain prefixes for SR Legacy dedup (from raw + normalized names)
+    def skip_space(pos: int) -> int:
+        return whitespace.match(text, pos).end()
+
+    pos = skip_space(0)
+    if text[pos:pos + 1] != "[":
+        raise ValueError("Expected a MenuStat array")
+    pos = skip_space(pos + 1)
+    if text[pos:pos + 1] != "]":
+        while True:
+            row, pos = decoder.raw_decode(text, pos)
+            yield row
+            pos = skip_space(pos)
+            if text[pos:pos + 1] != ",":
+                break
+            pos = skip_space(pos + 1)
+    if text[pos:pos + 1] != "]" or skip_space(pos + 1) != len(text):
+        raise ValueError("Invalid end of MenuStat array")
+
+
+def chain_prefixes_for(brands: set[str]) -> list[str]:
     prefix_set: set[str] = set()
-    for r in raw_rows:
-        raw_b = tidy_ws(r.get("restaurant"))
-        if not raw_b:
-            continue
+    for raw_b in brands:
         norm_b = normalize_brand(raw_b)
         for cand in (raw_b, norm_b):
             mk = normalize_match_key(cand)
@@ -789,8 +815,11 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
         prefix_set.add("carl s jr")
     if "hardee s" in prefix_set:
         prefix_set.add("hardee s")
-    chain_prefixes = sorted(prefix_set, key=len, reverse=True)
+    return sorted(prefix_set, key=len, reverse=True)
 
+
+def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str]]:
+    brands: set[str] = set()
     dedup: dict[tuple[str, str], tuple[int, dict]] = {}
     optional_fields = (
         "dietary_fiber",
@@ -801,9 +830,12 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
         "potassium",
     )
 
-    for r in raw_rows:
+    for r in menustat_rows(json_path):
         item_id = tidy_ws(r.get("menu_item_id"))
         raw_brand = tidy_ws(r.get("restaurant"))
+        # SR Legacy dedup includes brands even when the menu item is dropped.
+        if raw_brand:
+            brands.add(raw_brand)
         brand = normalize_brand(raw_brand)
         name = tidy_ws(r.get("item_name"))
         category = tidy_ws(r.get("food_category")) or None
@@ -888,7 +920,7 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
                 dedup[dkey] = (completeness, rec)
 
     records = [rec for _, rec in dedup.values()]
-    return records, chain_prefixes
+    return records, chain_prefixes_for(brands)
 
 
 def write_db(out_path: Path, rows: list[dict]) -> None:
