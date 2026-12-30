@@ -1,0 +1,80 @@
+import NoshCore
+import SwiftUI
+
+struct LogRequest: Identifiable {
+  enum Start { case search, scan, quick }
+  let id = UUID()
+  var meal: Meal
+  var day: Day
+  var start: Start
+}
+
+@Observable final class AppModel {
+  let store: Store
+  let catalog: Catalog
+  var day: Day = .today
+  var request: LogRequest?
+  var undo: UndoNotice?
+  var goals: Goals { didSet { defaults.set(try? JSONEncoder().encode(goals), forKey: "goals") } }
+  var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
+  var usdaKey: String { didSet { defaults.set(usdaKey, forKey: "usdaKey") } }
+  private let defaults: UserDefaults
+
+  enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var scheme: ColorScheme? { self == .system ? nil : self == .dark ? .dark : .light }
+  }
+
+  struct UndoNotice: Identifiable {
+    let id = UUID()
+    let text: String
+    let action: () -> Void
+  }
+
+  var lookup: ProductLookup { ProductLookup(usdaKey: usdaKey.isEmpty ? "DEMO_KEY" : usdaKey) }
+
+  init() throws {
+    let demo = CommandLine.arguments.contains("-seedDemo")
+    store = try Store(inMemory: demo)
+    catalog = try Catalog(url: Bundle.main.url(forResource: "catalog", withExtension: "sqlite")!)
+    defaults = demo ? UserDefaults(suiteName: "demo")! : .standard
+    goals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) } ?? Goals()
+    appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
+    usdaKey = defaults.string(forKey: "usdaKey") ?? ""
+  }
+
+  func startLogging(_ start: LogRequest.Start = .search, meal: Meal? = nil) {
+    request = LogRequest(meal: meal ?? .likely(at: Date()), day: day, start: start)
+  }
+
+  func delete(_ entries: [Entry]) {
+    guard !entries.isEmpty else { return }
+    withAnimation(.snappy) { store.delete(entries) }
+    offerUndo(entries.count == 1 ? "Deleted \(entries[0].line.food.name)" : "Deleted \(entries.count) foods") {
+      self.store.restore(entries)
+    }
+  }
+
+  func offerUndo(_ text: String, action: @escaping () -> Void) {
+    let notice = UndoNotice(text: text, action: action)
+    withAnimation(.snappy) { undo = notice }
+    Task {
+      try? await Task.sleep(for: .seconds(5))
+      if undo?.id == notice.id { withAnimation(.snappy) { undo = nil } }
+    }
+  }
+
+  /// nosh://log, nosh://scan and nosh://quick, optionally with ?meal=lunch.
+  func open(_ url: URL) {
+    let meal = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+      .first { $0.name == "meal" }?.value.flatMap(Meal.init)
+    day = .today
+    switch url.host() {
+    case "log": startLogging(.search, meal: meal)
+    case "scan": startLogging(.scan, meal: meal)
+    case "quick": startLogging(.quick, meal: meal)
+    default: break
+    }
+  }
+}

@@ -1,0 +1,72 @@
+import NoshCore
+import SwiftUI
+
+struct SettingsView: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  @State private var erasing = false
+  @State private var export: URL?
+
+  var body: some View {
+    @Bindable var app = app
+    NavigationStack {
+      List {
+        Section {
+          goal("Calories", "", $app.goals.calories)
+          ForEach(Macro.allCases) { macro in
+            goal(macro.name, "g", Binding(get: { app.goals[macro] }, set: { app.goals[macro] = $0 }), tint: macro.tint)
+          }
+          let gap = app.goals.macroCalories - app.goals.calories
+          if abs(gap) > 25 {
+            HStack {
+              Text("These macros add up to \(app.goals.macroCalories.whole) calories.").font(.detail).foregroundStyle(Color.inkSecondary)
+              Spacer()
+              Button("Fit to goal") {
+                let ratio = app.goals.calories / max(app.goals.macroCalories, 1)
+                for macro in Macro.allCases { app.goals[macro] = (app.goals[macro] * ratio).rounded() }
+              }.buttonStyle(ChipButton())
+            }.padding(.vertical, 8).row(.hidden)
+          }
+        } header: { SectionLabel("Daily goals") }
+        Section {
+          Picker("Appearance", selection: $app.appearance) { ForEach(AppModel.Appearance.allCases) { Text($0.rawValue.capitalized).tag($0) } }.frame(minHeight: 48).row()
+        } header: { SectionLabel("Display") }
+        Section {
+          if let export { ShareLink("Share diary as CSV", item: export).frame(minHeight: 48).row() }
+          else { Text("Preparing export").foregroundStyle(Color.inkSecondary).frame(minHeight: 48).row() }
+          Button("Erase everything", role: .destructive) { erasing = true }.foregroundStyle(Color.over).frame(minHeight: 48).row()
+        } header: { SectionLabel("Your data") }
+        Section {
+          TextField("USDA API key (optional)", text: $app.usdaKey).autocorrectionDisabled().textInputAutocapitalization(.never).font(.number).frame(minHeight: 48).row()
+          Text("A free key from fdc.nal.usda.gov raises the hourly limit for packaged product search. Nosh works without one.")
+            .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row()
+          Text("Foods come from USDA FoodData Central, NYC Health MenuStat (restaurant menus, 2018) and Open Food Facts, which is shared under the Open Database License. Searches for packaged products and barcodes go to Open Food Facts and USDA. Your diary stays on this phone.")
+            .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row(.hidden)
+        } header: { SectionLabel("Food data") }
+      }
+      .plainRows()
+      .scrollDismissesKeyboard(.interactively)
+      .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .confirmationDialog("Erase your diary, foods, meals and recipes?", isPresented: $erasing, titleVisibility: .visible) {
+        Button("Erase everything", role: .destructive) { app.store.eraseEverything() }
+      } message: { Text("This cannot be undone.") }
+      .task {
+        let url = URL.temporaryDirectory.appending(path: "Nosh diary.csv")
+        try? CSVExport.text(app.store.allEntries).write(to: url, atomically: true, encoding: .utf8)
+        export = url
+      }
+    }
+  }
+
+  private func goal(_ name: String, _ unit: String, _ value: Binding<Double>, tint: Color? = nil) -> some View {
+    HStack {
+      if let tint { Circle().fill(tint).frame(width: 7, height: 7) }
+      Text(name)
+      Spacer()
+      TextField(name, value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = min(max($0, 0), 20_000) }), format: .number.precision(.fractionLength(0)))
+        .keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.number).frame(maxWidth: 110)
+      Text(unit).font(.detail).foregroundStyle(Color.inkSecondary).frame(width: 16, alignment: .leading)
+    }.frame(minHeight: 48).row()
+  }
+}

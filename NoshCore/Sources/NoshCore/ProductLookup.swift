@@ -1,0 +1,598 @@
+import Foundation
+
+public struct ProductLookup: Sendable {
+  private static let userAgent = "Nosh/1.0 (iOS food tracker)"
+  private static let timeout: TimeInterval = 8
+  private static let maxKcalPer100g = 950.0
+  private static let offFields = "code,product_name,product_name_en,brands,serving_size,serving_quantity,nutriments"
+
+  private let usdaKey: String
+  private let session: URLSession
+
+  public init(usdaKey: String = "DEMO_KEY", session: URLSession = .shared) {
+    self.usdaKey = usdaKey
+    self.session = session
+  }
+
+  /// nil = no database has it. Throws only when no database could be reached.
+  public func product(barcode: String) async throws -> Food? {
+    let digits = barcode.filter(\.isNumber)
+    guard !digits.isEmpty else { return nil }
+    let variants = Barcode.variants(digits)
+
+    var offFood: Food?
+    var offError: Error?
+    do {
+      if let data = try await fetch(offProductURL(code: digits), allowNotFound: true) {
+        offFood = try Self.openFoodFactsProduct(data)
+      }
+    } catch {
+      offError = error
+    }
+
+    if let offFood, offFood.base.calories > 0 { return offFood }
+
+    var usdaFood: Food?
+    var usdaError: Error?
+    let candidates = usdaBarcodeCandidates(digits)
+    for (index, code) in candidates.enumerated() {
+      do {
+        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5), allowNotFound: true) else {
+          continue
+        }
+        let matches = try Self.usdaFoods(data).filter { food in
+          guard let upc = food.barcode else { return false }
+          return !Barcode.variants(upc).isDisjoint(with: variants)
+        }
+        if let match = matches.first(where: { $0.base.calories > 0 }) ?? matches.first {
+          usdaFood = match
+          usdaError = nil
+          break
+        }
+      } catch {
+        usdaError = error
+        if index == 0 && candidates.count > 1 { continue }
+      }
+    }
+
+    if let usdaFood, usdaFood.base.calories > 0 { return usdaFood }
+    if let offFood { return offFood }
+    if let usdaFood { return usdaFood }
+    if offError != nil, let usdaError { throw usdaError }
+    return nil
+  }
+
+  /// Packaged products by name, for when local results are not enough.
+  public func search(_ query: String, limit: Int = 20) async throws -> [Food] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, limit > 0 else { return [] }
+
+    let pageSize = max(limit, 10)
+    let results = await withTaskGroup(of: (source: String, foods: [Food]?, error: Error?).self) { group in
+      group.addTask {
+        do {
+          guard let data = try await self.fetch(self.offSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
+            return ("off", [], nil)
+          }
+          return ("off", try Self.openFoodFactsHits(data), nil)
+        } catch {
+          return ("off", nil, error)
+        }
+      }
+      group.addTask {
+        do {
+          guard let data = try await self.fetch(self.usdaSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
+            return ("usda", [], nil)
+          }
+          return ("usda", try Self.usdaFoods(data), nil)
+        } catch {
+          return ("usda", nil, error)
+        }
+      }
+
+      var combined: [Food] = []
+      var errors: [Error] = []
+      var successes = 0
+      for await item in group {
+        if let foods = item.foods {
+          successes += 1
+          combined.append(contentsOf: foods)
+        } else if let error = item.error {
+          errors.append(error)
+        }
+      }
+      return (combined, errors, successes)
+    }
+
+    if results.2 == 0, let firstError = results.1.first { throw firstError }
+
+    var seenBarcodes: Set<String> = []
+    var seenIDs: Set<String> = []
+    var unique: [Food] = []
+    for food in results.0 {
+      guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, food.base.calories > 0 else {
+        continue
+      }
+      if let barcode = food.barcode, !barcode.isEmpty {
+        let variants = Barcode.variants(barcode)
+        if !seenBarcodes.isDisjoint(with: variants) { continue }
+        seenBarcodes.formUnion(variants)
+      } else if !seenIDs.insert(food.id).inserted {
+        continue
+      }
+      unique.append(food)
+    }
+
+    let queryWords = SearchText.contentWords(trimmed)
+    let ranked = unique.enumerated().sorted { lhs, rhs in
+      let lScore = matchCount(food: lhs.element, queryWords: queryWords)
+      let rScore = matchCount(food: rhs.element, queryWords: queryWords)
+      return lScore != rScore ? lScore > rScore : lhs.offset < rhs.offset
+    }
+    return Array(ranked.prefix(limit).map(\.element))
+  }
+
+  static func openFoodFactsProduct(_ data: Data) throws -> Food? {
+    let response = try JSONDecoder().decode(OFFProductResponse.self, from: data)
+    if response.status == 0 { return nil }
+    guard let product = response.product else { return nil }
+    return buildOFFFood(product, fallbackCode: response.code)
+  }
+
+  static func openFoodFactsHits(_ data: Data) throws -> [Food] {
+    let response = try JSONDecoder().decode(OFFSearchResponse.self, from: data)
+    return response.hits.compactMap { buildOFFFood($0, fallbackCode: nil) }
+  }
+
+  static func usdaFoods(_ data: Data) throws -> [Food] {
+    let response = try JSONDecoder().decode(USDASearchResponse.self, from: data)
+    return response.foods.compactMap(buildUSDAFood)
+  }
+
+  // MARK: - Networking
+
+  private func fetch(_ url: URL, allowNotFound: Bool) async throws -> Data? {
+    var request = URLRequest(url: url, timeoutInterval: Self.timeout)
+    request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+    let (data, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse else {
+      throw URLError(.badServerResponse)
+    }
+    if http.statusCode == 404 && allowNotFound { return nil }
+    guard (200...299).contains(http.statusCode) else {
+      throw URLError(.badServerResponse)
+    }
+    return data
+  }
+
+  private func offProductURL(code: String) -> URL {
+    var components = URLComponents(string: "https://world.openfoodfacts.org/api/v2/product/\(code).json")!
+    components.queryItems = [URLQueryItem(name: "fields", value: Self.offFields)]
+    return components.url!
+  }
+
+  private func offSearchURL(query: String, pageSize: Int) -> URL {
+    var components = URLComponents(string: "https://search.openfoodfacts.org/search")!
+    components.queryItems = [
+      URLQueryItem(name: "q", value: query),
+      URLQueryItem(name: "page_size", value: String(pageSize)),
+      URLQueryItem(name: "fields", value: "code,product_name,brands,serving_size,serving_quantity,nutriments"),
+    ]
+    return components.url!
+  }
+
+  private func usdaSearchURL(query: String, pageSize: Int) -> URL {
+    var components = URLComponents(string: "https://api.nal.usda.gov/fdc/v1/foods/search")!
+    components.queryItems = [
+      URLQueryItem(name: "api_key", value: usdaKey),
+      URLQueryItem(name: "query", value: query),
+      URLQueryItem(name: "dataType", value: "Branded"),
+      URLQueryItem(name: "pageSize", value: String(pageSize)),
+    ]
+    return components.url!
+  }
+
+  private func usdaBarcodeCandidates(_ digits: String) -> [String] {
+    if digits.count < 14 {
+      let padded = String(repeating: "0", count: 14 - digits.count) + digits
+      return [digits, padded]
+    }
+    return [digits]
+  }
+
+  private func matchCount(food: Food, queryWords: [String]) -> Int {
+    guard !queryWords.isEmpty else { return 0 }
+    let text = SearchText.words("\(food.name) \(food.brand ?? "")")
+    return queryWords.reduce(0) { count, word in
+      count + (text.contains { $0.hasPrefix(word) } ? 1 : 0)
+    }
+  }
+
+  // MARK: - Mapping
+
+  private static func buildOFFFood(_ item: OFFProduct, fallbackCode: String?) -> Food? {
+    let rawCode = (item.code ?? fallbackCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let rawName = item.productName?.trimmingCharacters(in: .whitespacesAndNewlines)
+      .nilIfEmpty ?? item.productNameEn?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    guard let rawName, !rawCode.isEmpty else { return nil }
+
+    let name = tidyName(rawName)
+    let brand = tidyBrand(item.brands?.firstValue)
+    let n = item.nutriments
+
+    let hasPer100g = n?.hasAnyPer100g ?? false
+    let hasPerServing = n?.hasAnyPerServing ?? false
+    let servingGrams = positive(item.servingQuantity?.value) ?? parseServingGrams(item.servingSize)
+    let servingText = item.servingSize?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+
+    let base: Nutrients
+    let servings: [Serving]
+    if !hasPer100g && hasPerServing && servingGrams == nil {
+      base = offNutrients(n, suffix: .serving)
+      servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
+    } else {
+      base = offNutrients(n, suffix: .per100g)
+      servings = makeServings(grams: servingGrams, householdText: servingText)
+    }
+
+    return Food(
+      id: "off:\(rawCode)", source: .openFoodFacts, name: name, brand: brand,
+      barcode: rawCode, base: base, servings: servings)
+  }
+
+  private enum OFFSuffix { case per100g, serving }
+
+  private static func offNutrients(_ n: OFFNutriments?, suffix: OFFSuffix) -> Nutrients {
+    guard let n else { return .zero }
+    let kcalRaw: Double?
+    let protein: Double?
+    let carbs: Double?
+    let fat: Double?
+    let fiber: Double?
+    let sugar: Double?
+    let satFat: Double?
+    let sodiumG: Double?
+    let cholesterolG: Double?
+    let potassiumG: Double?
+
+    switch suffix {
+    case .per100g:
+      kcalRaw = n.energyKcal100g?.value ?? (n.energyKj100g?.value ?? n.energy100g?.value).map { $0 / 4.184 }
+      protein = n.proteins100g?.value
+      carbs = n.carbohydrates100g?.value
+      fat = n.fat100g?.value
+      fiber = n.fiber100g?.value
+      sugar = n.sugars100g?.value
+      satFat = n.saturatedFat100g?.value
+      sodiumG = n.sodium100g?.value
+      cholesterolG = n.cholesterol100g?.value
+      potassiumG = n.potassium100g?.value
+    case .serving:
+      kcalRaw = n.energyKcalServing?.value ?? (n.energyKjServing?.value ?? n.energyServing?.value).map { $0 / 4.184 }
+      protein = n.proteinsServing?.value
+      carbs = n.carbohydratesServing?.value
+      fat = n.fatServing?.value
+      fiber = n.fiberServing?.value
+      sugar = n.sugarsServing?.value
+      satFat = n.saturatedFatServing?.value
+      sodiumG = n.sodiumServing?.value
+      cholesterolG = n.cholesterolServing?.value
+      potassiumG = n.potassiumServing?.value
+    }
+
+    let validKcal = validCalories(kcalRaw, isPer100g: suffix == .per100g)
+    return Nutrients(
+      calories: validKcal,
+      protein: nonNegative(protein) ?? 0,
+      carbs: nonNegative(carbs) ?? 0,
+      fat: nonNegative(fat) ?? 0,
+      fiber: nonNegative(fiber),
+      sugar: nonNegative(sugar),
+      saturatedFat: nonNegative(satFat),
+      sodium: nonNegative(sodiumG).map { $0 * 1000 },
+      cholesterol: nonNegative(cholesterolG).map { $0 * 1000 },
+      potassium: nonNegative(potassiumG).map { $0 * 1000 })
+  }
+
+  private static func buildUSDAFood(_ item: USDAFood) -> Food? {
+    guard let rawName = item.description?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty else {
+      return nil
+    }
+    let name = tidyName(rawName)
+    let rawBrand = item.brandName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+      ?? item.brandOwner?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    let brand = tidyBrand(rawBrand)
+
+    var byID: [Int: Double] = [:]
+    for nutrient in item.foodNutrients ?? [] {
+      if let id = nutrient.nutrientId, let value = nutrient.value {
+        byID[id] = value
+      }
+    }
+
+    let base = Nutrients(
+      calories: validCalories(byID[1008], isPer100g: true),
+      protein: nonNegative(byID[1003]) ?? 0,
+      carbs: nonNegative(byID[1005]) ?? 0,
+      fat: nonNegative(byID[1004]) ?? 0,
+      fiber: nonNegative(byID[1079]),
+      sugar: nonNegative(byID[2000]),
+      saturatedFat: nonNegative(byID[1258]),
+      sodium: nonNegative(byID[1093]),
+      cholesterol: nonNegative(byID[1253]),
+      potassium: nonNegative(byID[1092]))
+
+    let servingGrams = positive(item.servingSize)
+    let household = item.householdServingFullText?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    let barcode = item.gtinUpc?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+
+    return Food(
+      id: "fdc:\(item.fdcId)", source: .openFoodFacts, name: name, brand: brand,
+      barcode: barcode, base: base, servings: makeServings(grams: servingGrams, householdText: household))
+  }
+
+  private static func makeServings(grams: Double?, householdText: String?) -> [Serving] {
+    var result: [Serving] = []
+    if let grams, grams > 0 {
+      let label = householdText ?? "1 serving (\(formatGrams(grams)) g)"
+      result.append(Serving(label: label, scale: grams / 100, grams: grams))
+    }
+    result.append(Serving(label: "100 g", scale: 1, grams: 100))
+    result.append(Serving(label: "1 g", scale: 0.01, grams: 1))
+    return result
+  }
+
+  private static func validCalories(_ raw: Double?, isPer100g: Bool) -> Double {
+    guard let raw, raw.isFinite, raw >= 0 else { return 0 }
+    if isPer100g && raw > maxKcalPer100g { return 0 }
+    return raw
+  }
+
+  private static func nonNegative(_ value: Double?) -> Double? {
+    guard let value, value.isFinite, value >= 0 else { return nil }
+    return value
+  }
+
+  private static func positive(_ value: Double?) -> Double? {
+    guard let value, value.isFinite, value > 0 else { return nil }
+    return value
+  }
+
+  private static func formatGrams(_ grams: Double) -> String {
+    grams.rounded() == grams ? String(Int(grams)) : String(format: "%.1f", grams)
+  }
+
+  static func parseServingGrams(_ text: String?) -> Double? {
+    guard let text else { return nil }
+    if let match = text.firstMatch(of: /\((\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
+      return Double(match.1.replacing(",", with: "."))
+    }
+    if let match = text.firstMatch(of: /(\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
+      return Double(match.1.replacing(",", with: "."))
+    }
+    return nil
+  }
+
+  static func tidyName(_ raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let letters = trimmed.filter(\.isLetter)
+    guard letters.count > 4, letters.allSatisfy(\.isUppercase) else { return trimmed }
+    return titleCaseKeepingApostrophes(trimmed)
+  }
+
+  static func tidyBrand(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    var first = raw.split(separator: ",").first.map {
+      $0.trimmingCharacters(in: .whitespacesAndNewlines)
+    } ?? ""
+    if let match = first.prefixMatch(of: /^[a-z]{2}:/.ignoresCase()) {
+      first = String(first[match.endIndex...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    guard !first.isEmpty else { return nil }
+    let letters = first.filter(\.isLetter)
+    if !letters.isEmpty && (letters.allSatisfy(\.isUppercase) || letters.allSatisfy(\.isLowercase)) {
+      return titleCaseKeepingApostrophes(first)
+    }
+    return first
+  }
+
+  private static func titleCaseKeepingApostrophes(_ text: String) -> String {
+    let lower = text.lowercased()
+    var result = ""
+    var capitalizeNext = true
+    for char in lower {
+      if capitalizeNext && char.isLetter {
+        result.append(contentsOf: char.uppercased())
+        capitalizeNext = false
+      } else {
+        result.append(char)
+        if char.isWhitespace || char == "-" || char == "/" || char == "(" {
+          capitalizeNext = true
+        } else if char.isLetter || char.isNumber || char == "'" || char == "’" {
+          capitalizeNext = false
+        }
+      }
+    }
+    return result
+  }
+}
+
+private extension String {
+  var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+// MARK: - Wire models
+
+private struct FlexibleDouble: Decodable {
+  let value: Double
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let d = try? container.decode(Double.self) {
+      value = d
+    } else if let s = try? container.decode(String.self),
+              let d = Double(s.trimmingCharacters(in: .whitespacesAndNewlines).replacing(",", with: ".")) {
+      value = d
+    } else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "Expected number or numeric string")
+    }
+  }
+}
+
+private struct FlexibleBrands: Decodable {
+  let firstValue: String?
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let s = try? container.decode(String.self) {
+      firstValue = s
+    } else if let arr = try? container.decode([String].self) {
+      firstValue = arr.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    } else {
+      firstValue = nil
+    }
+  }
+}
+
+private struct OFFProductResponse: Decodable {
+  let code: String?
+  let status: Int?
+  let product: OFFProduct?
+}
+
+private struct OFFSearchResponse: Decodable {
+  let hits: [OFFProduct]
+}
+
+private struct OFFProduct: Decodable {
+  let code: String?
+  let productName: String?
+  let productNameEn: String?
+  let brands: FlexibleBrands?
+  let servingSize: String?
+  let servingQuantity: FlexibleDouble?
+  let nutriments: OFFNutriments?
+
+  enum CodingKeys: String, CodingKey {
+    case code
+    case productName = "product_name"
+    case productNameEn = "product_name_en"
+    case brands
+    case servingSize = "serving_size"
+    case servingQuantity = "serving_quantity"
+    case nutriments
+  }
+}
+
+private struct OFFNutriments: Decodable {
+  let energyKcal100g: FlexibleDouble?
+  let energyKj100g: FlexibleDouble?
+  let energy100g: FlexibleDouble?
+  let proteins100g: FlexibleDouble?
+  let carbohydrates100g: FlexibleDouble?
+  let fat100g: FlexibleDouble?
+  let fiber100g: FlexibleDouble?
+  let sugars100g: FlexibleDouble?
+  let saturatedFat100g: FlexibleDouble?
+  let sodium100g: FlexibleDouble?
+  let cholesterol100g: FlexibleDouble?
+  let potassium100g: FlexibleDouble?
+
+  let energyKcalServing: FlexibleDouble?
+  let energyKjServing: FlexibleDouble?
+  let energyServing: FlexibleDouble?
+  let proteinsServing: FlexibleDouble?
+  let carbohydratesServing: FlexibleDouble?
+  let fatServing: FlexibleDouble?
+  let fiberServing: FlexibleDouble?
+  let sugarsServing: FlexibleDouble?
+  let saturatedFatServing: FlexibleDouble?
+  let sodiumServing: FlexibleDouble?
+  let cholesterolServing: FlexibleDouble?
+  let potassiumServing: FlexibleDouble?
+
+  var hasAnyPer100g: Bool {
+    energyKcal100g != nil || energyKj100g != nil || energy100g != nil
+      || proteins100g != nil || carbohydrates100g != nil || fat100g != nil
+  }
+
+  var hasAnyPerServing: Bool {
+    energyKcalServing != nil || energyKjServing != nil || energyServing != nil
+      || proteinsServing != nil || carbohydratesServing != nil || fatServing != nil
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case energyKcal100g = "energy-kcal_100g"
+    case energyKj100g = "energy-kj_100g"
+    case energy100g = "energy_100g"
+    case proteins100g = "proteins_100g"
+    case carbohydrates100g = "carbohydrates_100g"
+    case fat100g = "fat_100g"
+    case fiber100g = "fiber_100g"
+    case sugars100g = "sugars_100g"
+    case saturatedFat100g = "saturated-fat_100g"
+    case sodium100g = "sodium_100g"
+    case cholesterol100g = "cholesterol_100g"
+    case potassium100g = "potassium_100g"
+    case energyKcalServing = "energy-kcal_serving"
+    case energyKjServing = "energy-kj_serving"
+    case energyServing = "energy_serving"
+    case proteinsServing = "proteins_serving"
+    case carbohydratesServing = "carbohydrates_serving"
+    case fatServing = "fat_serving"
+    case fiberServing = "fiber_serving"
+    case sugarsServing = "sugars_serving"
+    case saturatedFatServing = "saturated-fat_serving"
+    case sodiumServing = "sodium_serving"
+    case cholesterolServing = "cholesterol_serving"
+    case potassiumServing = "potassium_serving"
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    energyKcal100g = try? c.decode(FlexibleDouble.self, forKey: .energyKcal100g)
+    energyKj100g = try? c.decode(FlexibleDouble.self, forKey: .energyKj100g)
+    energy100g = try? c.decode(FlexibleDouble.self, forKey: .energy100g)
+    proteins100g = try? c.decode(FlexibleDouble.self, forKey: .proteins100g)
+    carbohydrates100g = try? c.decode(FlexibleDouble.self, forKey: .carbohydrates100g)
+    fat100g = try? c.decode(FlexibleDouble.self, forKey: .fat100g)
+    fiber100g = try? c.decode(FlexibleDouble.self, forKey: .fiber100g)
+    sugars100g = try? c.decode(FlexibleDouble.self, forKey: .sugars100g)
+    saturatedFat100g = try? c.decode(FlexibleDouble.self, forKey: .saturatedFat100g)
+    sodium100g = try? c.decode(FlexibleDouble.self, forKey: .sodium100g)
+    cholesterol100g = try? c.decode(FlexibleDouble.self, forKey: .cholesterol100g)
+    potassium100g = try? c.decode(FlexibleDouble.self, forKey: .potassium100g)
+
+    energyKcalServing = try? c.decode(FlexibleDouble.self, forKey: .energyKcalServing)
+    energyKjServing = try? c.decode(FlexibleDouble.self, forKey: .energyKjServing)
+    energyServing = try? c.decode(FlexibleDouble.self, forKey: .energyServing)
+    proteinsServing = try? c.decode(FlexibleDouble.self, forKey: .proteinsServing)
+    carbohydratesServing = try? c.decode(FlexibleDouble.self, forKey: .carbohydratesServing)
+    fatServing = try? c.decode(FlexibleDouble.self, forKey: .fatServing)
+    fiberServing = try? c.decode(FlexibleDouble.self, forKey: .fiberServing)
+    sugarsServing = try? c.decode(FlexibleDouble.self, forKey: .sugarsServing)
+    saturatedFatServing = try? c.decode(FlexibleDouble.self, forKey: .saturatedFatServing)
+    sodiumServing = try? c.decode(FlexibleDouble.self, forKey: .sodiumServing)
+    cholesterolServing = try? c.decode(FlexibleDouble.self, forKey: .cholesterolServing)
+    potassiumServing = try? c.decode(FlexibleDouble.self, forKey: .potassiumServing)
+  }
+}
+
+private struct USDASearchResponse: Decodable {
+  let foods: [USDAFood]
+}
+
+private struct USDAFood: Decodable {
+  let fdcId: Int
+  let description: String?
+  let brandName: String?
+  let brandOwner: String?
+  let gtinUpc: String?
+  let servingSize: Double?
+  let servingSizeUnit: String?
+  let householdServingFullText: String?
+  let foodNutrients: [USDANutrient]?
+}
+
+private struct USDANutrient: Decodable {
+  let nutrientId: Int?
+  let value: Double?
+}
