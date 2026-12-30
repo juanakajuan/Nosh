@@ -19,6 +19,7 @@ import math
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -967,22 +968,55 @@ def write_db(out_path: Path, rows: list[dict]) -> None:
     tmp_path.replace(out_path)
 
 
+def primary_cache() -> Path | None:
+    if not (ROOT / ".git").is_file() or os.environ.get("NOSH_LOCAL_CACHE_ONLY") == "1":
+        return None
+    try:
+        entries = subprocess.check_output(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=ROOT,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    first = entries.split(b"\0\0", 1)[0].split(b"\0")
+    if b"bare" in first or not first[0].startswith(b"worktree "):
+        return None
+    return Path(os.fsdecode(first[0][len(b"worktree "):])) / "tools" / ".cache"
+
+
+def cached_input(local: Path, primary: Path | None) -> Path:
+    # Only borrow completed downloads. Never give the downloader a shared path.
+    if primary is not None and not local.exists():
+        candidate = primary / local.name
+        if candidate.is_file() and candidate.stat().st_size:
+            print(f"Reusing {candidate.name} from the primary worktree")
+            return candidate
+    return local
+
+
 def main() -> int:
-    download_file(FNDDS_URL, FNDDS_ZIP)
-    download_file(SR_LEGACY_URL, SR_LEGACY_ZIP)
-    download_menustat(MENUSTAT_JSON)
+    primary = primary_cache()
+    fndds = cached_input(FNDDS_ZIP, primary)
+    legacy = cached_input(SR_LEGACY_ZIP, primary)
+    menu = cached_input(MENUSTAT_JSON, primary)
+    if fndds == FNDDS_ZIP:
+        download_file(FNDDS_URL, FNDDS_ZIP)
+    if legacy == SR_LEGACY_ZIP:
+        download_file(SR_LEGACY_URL, SR_LEGACY_ZIP)
+    if menu == MENUSTAT_JSON:
+        download_menustat(MENUSTAT_JSON)
 
     drops: Counter = Counter()
     print("Loading MenuStat ...")
-    menu_rows, chain_prefixes = load_menustat(MENUSTAT_JSON, drops)
+    menu_rows, chain_prefixes = load_menustat(menu, drops)
     print(f"  MenuStat kept: {len(menu_rows)} rows ({len(chain_prefixes)} dedup prefixes)")
 
     print("Loading FNDDS ...")
-    fndds_rows = load_fndds(FNDDS_ZIP, drops)
+    fndds_rows = load_fndds(fndds, drops)
     print(f"  FNDDS kept: {len(fndds_rows)} rows")
 
     print("Loading SR Legacy ...")
-    sr_rows = load_sr_legacy(SR_LEGACY_ZIP, chain_prefixes, drops)
+    sr_rows = load_sr_legacy(legacy, chain_prefixes, drops)
     print(f"  SR Legacy kept: {len(sr_rows)} rows")
 
     all_rows = fndds_rows + sr_rows + menu_rows
