@@ -5,11 +5,37 @@ public enum CSVExport {
     "Date,Time,Meal,Food,Brand,Amount,Calories,Protein (g),Carbs (g),Fat (g),Fiber (g),Sugar (g),Saturated fat (g),Sodium (mg),Cholesterol (mg),Potassium (mg)"
 
   public static func text(_ entries: [Entry]) -> String {
+    var text = ""
+    render(entries) { text += $0 }
+    return text
+  }
+
+  static func write(_ entries: some Sequence<Entry>, to url: URL) throws {
+    let file = try FileHandle(forWritingTo: url)
+    do {
+      var buffer = Data()
+      try render(entries) { row in
+        try Task.checkCancellation()
+        buffer.append(contentsOf: row.utf8)
+        if buffer.count >= 64 * 1024 {
+          try file.write(contentsOf: buffer)
+          buffer.removeAll(keepingCapacity: true)
+        }
+      }
+      try file.write(contentsOf: buffer)
+    } catch {
+      try? file.close()
+      throw error
+    }
+    try file.close()
+  }
+
+  private static func render(_ entries: some Sequence<Entry>, emit: (String) throws -> Void) rethrows {
     let timeFormatter = DateFormatter()
     timeFormatter.locale = Locale(identifier: "en_US_POSIX")
     timeFormatter.dateFormat = "HH:mm"
 
-    var rows: [String] = [header]
+    try emit(header + "\r\n")
     for entry in entries {
       let n = entry.nutrients
       let key = entry.day.key
@@ -32,9 +58,8 @@ public enum CSVExport {
         format(n.cholesterol),
         format(n.potassium),
       ]
-      rows.append(fields.map(quote).joined(separator: ","))
+      try emit(fields.map(quote).joined(separator: ",") + "\r\n")
     }
-    return rows.joined(separator: "\r\n") + "\r\n"
   }
 
   private static func format(_ value: Double?) -> String {
