@@ -13,6 +13,7 @@ Outputs:
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import json
 import math
@@ -248,7 +249,7 @@ def download_menustat(dest: Path) -> None:
 
 
 def menustat_pages():
-    limit = 1000
+    limit = 10_000
     offset = 0
     while True:
         params = urllib.parse.urlencode(
@@ -261,8 +262,13 @@ def menustat_pages():
         )
         url = f"{MENUSTAT_URL}?{params}"
         req = urllib.request.Request(url, headers={"User-Agent": "NoshCatalogBuilder/1.0"})
+        req.add_header("Accept-Encoding", "gzip")
         with urllib.request.urlopen(req, timeout=60) as resp:
-            page = json.loads(resp.read().decode("utf-8"))
+            data = resp.read()
+            if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+                data = gzip.decompress(data)
+            page = json.loads(data)
+            del data
         if not page:
             break
         yield page

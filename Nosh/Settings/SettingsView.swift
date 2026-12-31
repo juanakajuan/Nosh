@@ -1,14 +1,23 @@
 import NoshCore
-import os
 import SwiftUI
+import UniformTypeIdentifiers
 
-private let settingsLogger = Logger(subsystem: "app.nosh.ios", category: "Settings")
+private nonisolated struct DiaryCSV: Transferable {
+  static let url = URL.temporaryDirectory.appending(path: "Nosh diary.csv")
+  let store: Store
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(exportedContentType: .commaSeparatedText) { diary in
+      try await diary.store.exportCSV(to: url)
+      return SentTransferredFile(url)
+    }
+  }
+}
 
 struct SettingsView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   @State private var erasing = false
-  @State private var export: URL?
 
   var body: some View {
     @Bindable var app = app
@@ -47,8 +56,8 @@ struct SettingsView: View {
         } header: { SectionLabel("Display") }
         Section { ReminderRows(reminders: app.reminders, meals: Meal.first(app.mealsPerDay)) } header: { SectionLabel("Remind me to log") }
         Section {
-          if let export { ShareLink("Share diary as CSV", item: export).frame(minHeight: 48).row() }
-          else { Text("Preparing export").foregroundStyle(Color.inkSecondary).frame(minHeight: 48).row() }
+          ShareLink("Share diary as CSV", item: DiaryCSV(store: app.store), preview: SharePreview(DiaryCSV.url.lastPathComponent))
+            .frame(minHeight: 48).row()
           Button("Erase everything", role: .destructive) { erasing = true }.foregroundStyle(Color.over).frame(minHeight: 48).row()
         } header: { SectionLabel("Your data") }
         Section {
@@ -64,18 +73,11 @@ struct SettingsView: View {
       .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
       .confirmationDialog("Erase your diary, foods, meals and recipes?", isPresented: $erasing, titleVisibility: .visible) {
-        Button("Erase everything", role: .destructive) { app.store.eraseEverything() }
-      } message: { Text("This cannot be undone.") }
-      .task(id: app.store.revision) {
-        let url = URL.temporaryDirectory.appending(path: "Nosh diary.csv")
-        do {
-          try CSVExport.text(app.store.allEntries).write(to: url, atomically: true, encoding: .utf8)
-          export = url
-        } catch {
-          settingsLogger.error("Failed to write CSV export: \(error)")
-          export = nil
+        Button("Erase everything", role: .destructive) {
+          app.store.eraseEverything()
+          try? FileManager.default.removeItem(at: DiaryCSV.url)
         }
-      }
+      } message: { Text("This cannot be undone.") }
     }
   }
 

@@ -6,6 +6,13 @@ public struct Restaurant: Hashable, Sendable, Identifiable {
   public let name: String
   public let itemCount: Int
   public var id: String { name }
+  fileprivate let searchName: String
+
+  init(name: String, itemCount: Int) {
+    self.name = name
+    self.itemCount = itemCount
+    searchName = SearchText.words(name).joined()
+  }
 }
 
 public struct SearchResults: Sendable {
@@ -49,7 +56,7 @@ public actor Catalog {
     db = handle
     restaurants = list
     var keys: [String: Restaurant] = [:]
-    for r in list { keys[SearchText.words(r.name).joined()] = r }
+    for r in list { keys[r.searchName] = r }
     let aliases = [
       "cfa": "Chick-fil-A", "chickfila": "Chick-fil-A", "chickfilet": "Chick-fil-A", "mcd": "McDonald's",
       "mcds": "McDonald's", "bk": "Burger King", "dunkindonuts": "Dunkin'", "innout": "In-N-Out Burger",
@@ -63,6 +70,12 @@ public actor Catalog {
   }
 
   deinit { sqlite3_close_v2(db) }
+
+  public nonisolated func restaurants(matching text: String) -> [Restaurant] {
+    guard !text.isEmpty else { return restaurants }
+    let query = SearchText.words(text).joined()
+    return restaurants.filter { $0.searchName.contains(query) }
+  }
 
   /// Finds a chain named anywhere in the text and returns the words left over.
   public nonisolated func splitRestaurant(_ text: String) -> (restaurant: Restaurant, rest: String)? {
@@ -91,7 +104,17 @@ public actor Catalog {
   }
 
   public func menu(_ brand: String, limit: Int = 5000) -> [Food] {
-    foods("SELECT \(Self.columns) FROM food WHERE brand = ? ORDER BY rank DESC, name LIMIT \(limit)", [brand])
+    let sql = "SELECT \(Self.columns) FROM food WHERE brand = ? ORDER BY rank DESC, name LIMIT \(limit)"
+    let prefix = SearchText.words(brand)
+    var out: [Food] = []
+    do {
+      try Self.query(db, sql, [brand]) { row in
+        if let food = Self.food(row, brandPrefix: prefix) { out.append(food) }
+      }
+    } catch {
+      Self.logger.error("Catalog menu query failed: \(error)")
+    }
+    return out
   }
 
   // MARK: Matching
@@ -164,16 +187,6 @@ public actor Catalog {
 
   // MARK: SQLite
 
-  private func foods(_ sql: String, _ values: [String]) -> [Food] {
-    var out: [Food] = []
-    do {
-      try Self.query(db, sql, values) { row in Self.food(row).map { out.append($0) } }
-    } catch {
-      Self.logger.error("Catalog foods query failed: \(error)")
-    }
-    return out
-  }
-
   private static func query(_ db: OpaquePointer, _ sql: String, _ values: [String], row: (OpaquePointer) -> Void) throws {
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
@@ -201,24 +214,30 @@ public actor Catalog {
   }
   /// USDA writes "NFS" for "not further specified", which means nothing to a person logging lunch.
   private static func plain(_ text: String) -> String {
-    text.replacing(/,? ?\(?\bNFS\b\)?/, with: "").trimmingCharacters(in: .whitespaces)
+    let cleaned = text.contains("NFS") ? text.replacing(/,? ?\(?\bNFS\b\)?/, with: "") : text
+    return cleaned.trimmingCharacters(in: .whitespaces)
   }
   /// "Chick Fil a Chicken Sandwich" from Chick-fil-A reads as "Chicken Sandwich".
-  private static func title(_ name: String, brand: String?) -> String {
-    guard let brand else { return name }
-    let prefix = SearchText.words(brand)
+  private static func title(_ name: String, brandPrefix prefix: [String]?) -> String {
+    guard let prefix else { return name }
+    // Skip normalization for obvious mismatches. Accents and punctuation need the full comparison.
+    if let first = name.first, first.isASCII, first.isLetter, let word = prefix.first,
+      !word.hasPrefix(first.lowercased())
+    { return name }
     let words = name.split(separator: " ")
     guard words.count > prefix.count, SearchText.words(words.prefix(prefix.count).joined(separator: " ")) == prefix else { return name }
     return words.dropFirst(prefix.count).joined(separator: " ")
   }
-  private static func food(_ row: OpaquePointer) -> Food? {
+  private static func food(_ row: OpaquePointer, brandPrefix: [String]? = nil) -> Food? {
     guard let key = text(row, 0), let source = text(row, 1).flatMap(FoodSource.init), let name = text(row, 2) else {
       return nil
     }
+    let brand = text(row, 3)
+    let prefix = brandPrefix ?? brand.map(SearchText.words)
     var servings = text(row, 15).flatMap { try? JSONDecoder().decode([Serving].self, from: Data($0.utf8)) } ?? []
     for i in servings.indices { servings[i].label = plain(servings[i].label) }
     return Food(
-      id: key, source: source, name: title(plain(name), brand: text(row, 3)), brand: text(row, 3), category: text(row, 4),
+      id: key, source: source, name: title(plain(name), brandPrefix: prefix), brand: brand, category: text(row, 4),
       base: Nutrients(
         calories: number(row, 5) ?? 0, protein: number(row, 6) ?? 0, carbs: number(row, 7) ?? 0,
         fat: number(row, 8) ?? 0, fiber: number(row, 9), sugar: number(row, 10), saturatedFat: number(row, 11),

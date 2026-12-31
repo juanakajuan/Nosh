@@ -5,11 +5,7 @@ struct RestaurantListView: View {
   @Environment(AppModel.self) private var app
   @State private var text = ""
   var body: some View {
-    let query = SearchText.words(text).joined()
-    let shown = app.catalog.restaurants.filter {
-      query.isEmpty || SearchText.words($0.name).joined().contains(query)
-    }
-    List(shown) { restaurant in
+    List(app.catalog.restaurants(matching: text)) { restaurant in
       NavigationLink(value: LogRoute.menu(restaurant)) {
         HStack {
           Text(restaurant.name)

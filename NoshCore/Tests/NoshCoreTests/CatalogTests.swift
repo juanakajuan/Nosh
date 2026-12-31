@@ -16,6 +16,15 @@ let catalog = try! Catalog(
     #expect(top.contains { $0.hasPrefix(expected) }, "\(query): \(top)")
   }
 
+  @Test func restaurantFilterPreservesMatchesAndOrder() {
+    for query in ["", " ", "---", "chi", "CHÍCK fil", "McDonald’s", "co be", "sbux", "no such chain"] {
+      let expected = catalog.restaurants.filter {
+        query.isEmpty || SearchText.words($0.name).joined().contains(SearchText.words(query).joined())
+      }
+      #expect(catalog.restaurants(matching: query) == expected, "Query: \(query)")
+    }
+  }
+
   @Test func namingAChainOffersItsMenu() async {
     let results = await catalog.search("chickfila")
     #expect(results.restaurant?.name == "Chick-fil-A")

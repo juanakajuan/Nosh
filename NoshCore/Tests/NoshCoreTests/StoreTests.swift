@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import NoshCore
@@ -19,6 +21,24 @@ private let egg = Food(
     #expect(store.suggestions(for: Meal(1)).map(\.id) == ["usda:1"])
   }
 
+  @Test func suggestionsBreakTiesAcrossBatchesAndDecayAtTheRequestedTime() {
+    for i in 10...39 {
+      var food = egg
+      food.id = "food-\(i)"
+      store.add([FoodLine(food: food)], to: Meal(1), on: day, at: day.date)
+    }
+    store.add([FoodLine(food: egg)], to: Meal(2), on: day, at: day.date)
+    store.toggleFavorite(egg)
+
+    let tied = (10...39).reversed().map { "food-\($0)" }
+    for limit in [0, 1, 3, 12, 16, Int.max] {
+      let result = store.suggestions(for: Meal(1), now: day.date, limit: limit)
+      #expect(result.map(\.id) == Array((tied + [egg.id]).prefix(limit)))
+    }
+    #expect(store.suggestions(for: Meal(2), now: day.date, limit: 1).first?.id == egg.id)
+    #expect(store.suggestions(for: Meal(1), now: day.adding(90).date, limit: 1).first?.id == egg.id)
+  }
+
   @Test func deleteAndRestoreRoundTrips() {
     let added = store.add([FoodLine(food: egg)], to: Meal(2), on: day)
     store.delete(added)
@@ -35,6 +55,41 @@ private let egg = Food(
     store.update(entry)
     #expect(store.log(day).entries.isEmpty)
     #expect(store.log(day.adding(-1)).entries(in: Meal(3)).count == 1)
+  }
+
+  @Test func sparseLogsPreserveOrderAndRefreshBothDaysAfterMove() {
+    let earlier = day.adding(-40)
+    let empty = day.adding(-2)
+    let line = FoodLine(food: egg)
+    let late = store.add([line], to: Meal(2), on: day, at: day.date)
+    var moved = store.add([line], to: Meal(1), on: earlier, at: earlier.date)[0]
+    let days = [day, empty, earlier, day]
+    #expect(store.logs([]).isEmpty)
+    let logs = store.logs(days)
+    #expect(logs.map(\.day) == days)
+    #expect(logs.map(\.entries) == [late, [], [moved], late])
+
+    moved.day = day
+    store.update(moved)
+    let sorted = [moved] + late
+    #expect(store.logs(days).map(\.entries) == [sorted, [], [], sorted])
+    store.delete(late)
+    #expect(store.logs([earlier, day]).map(\.entries) == [[], [moved]])
+  }
+
+  @Test func warmLogsObserveEditsEvenWhenWidgetReloadsToday() async {
+    let days = Day.today.trailing(7)
+    _ = store.logs(days)
+    await confirmation("warm logs invalidated") { changed in
+      withObservationTracking {
+        _ = store.logs(days)
+      } onChange: {
+        changed()
+      }
+      let entries = store.add([FoodLine(food: egg)], to: Meal(1), on: .today)
+      _ = store.log(.today)
+      #expect(store.logs(days).last?.entries == entries)
+    }
   }
 
   @Test func recipeDividesIntoServings() {
@@ -60,6 +115,69 @@ private let egg = Food(
     store.cacheScan(usda)
     #expect(store.food(barcode: "012345678905")?.id == "fdc:1")
     #expect(store.food(barcode: "0012345678905")?.id == "fdc:1")
+  }
+
+  @Test func knownSearchFindsPreviouslyLoggedFoodAfterReopening() throws {
+    let url = URL.temporaryDirectory.appending(path: "nosh-\(UUID().uuidString).store")
+    defer { for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + end) } }
+    do {
+      let original = try Store(url: url)
+      original.add([FoodLine(food: egg)], to: Meal(1), on: day)
+    }
+    let reopened = try Store(url: url)
+    #expect(reopened.searchKnown("eg").first?.id == egg.id)
+  }
+
+  @Test func knownSearchTracksMembershipAndEditsEvenAfterAMiss() {
+    var food = egg
+    food.name = "Café Eggs"
+    food.brand = "Jo’s Kitchen"
+    store.cacheScan(food)
+    #expect(store.searchKnown("egg").isEmpty)
+    let changed = Mutex(false)
+    withObservationTracking {
+      #expect(store.searchKnown("egg").isEmpty)
+    } onChange: {
+      changed.withLock { $0 = true }
+    }
+    store.toggleFavorite(food)
+    #expect(changed.withLock { $0 })
+    #expect(store.searchKnown("jos CAF egg").map(\.id) == [food.id])
+    store.toggleFavorite(food)
+    #expect(store.searchKnown("egg").isEmpty)
+    food.name = "Toast"
+    food.brand = "Bakery"
+    store.saveCustom(food)
+    #expect(store.searchKnown("toast").count == 1)
+    food.name = "Bread"
+    food.brand = "Mill"
+    store.saveCustom(food)
+    #expect(store.searchKnown("toast").isEmpty)
+    #expect(store.searchKnown("bak").isEmpty)
+    #expect(store.searchKnown("mil br").first?.food == food)
+    store.deleteCustom(food.id)
+    #expect(store.searchKnown("br").isEmpty)
+    store.saveCustom(egg)
+    #expect(store.searchKnown("egg").count == 1)
+    store.eraseEverything()
+    #expect(store.searchKnown("egg").isEmpty)
+  }
+
+  @Test func knownSearchRanksBeforeLimitingAndReturnsCurrentPortions() {
+    var second = egg
+    second.id = "second"
+    let early = day.date
+    let late = early.addingTimeInterval(60)
+    store.add([FoodLine(food: egg)], to: Meal(1), on: day, at: early)
+    store.add([FoodLine(food: second)], to: Meal(1), on: day, at: late)
+    #expect(store.searchKnown("e", limit: 1).map(\.id) == [second.id])
+    var entry = store.add([FoodLine(food: egg)], to: Meal(1), on: day, at: early)[0]
+    #expect(store.searchKnown("e").map(\.id) == [egg.id, second.id])
+    entry.line.portion.quantity = 3
+    store.update(entry)
+    #expect(store.searchKnown("egg").first?.portion.quantity == 3)
+    #expect(store.searchKnown("e", limit: 0).isEmpty)
+    #expect(store.searchKnown("...").isEmpty)
   }
 
   @Test func streakSurvivesAnUnfinishedToday() {
@@ -88,17 +206,34 @@ private let egg = Food(
         context.insert(record)
       }
       let food = FoodRecord(egg)
-      food.useCount = 4
-      food.mealCounts = ["dinner": 3, "snacks": 1]
+      food.useCount = 6
+      food.mealCounts = ["dinner": 3, "snacks": 1, "3": 2]
       food.lastUsed = evening
       context.insert(food)
+
+      var other = egg
+      other.id = "usda:2"
+      let favorite = FoodRecord(other)
+      favorite.isFavorite = true
+      favorite.lastPortion = try JSONEncoder().encode(Portion(serving: egg.servings[0], quantity: 3))
+      context.insert(favorite)
       try context.save()
     }
     for _ in 1...2 {
       let store = try Store(url: url)
       #expect(store.log(day).entries.map(\.meal.number).sorted() == [1, 2, 3, 3])
-      #expect(store.known("usda:1")?.mealCounts == ["3": 4])
+      #expect(store.suggestions(for: Meal(3)).first?.mealCounts == ["3": 6])
+      #expect(store.favorites.map(\.id) == ["usda:2"])
+      #expect(store.favorites.first?.portion.quantity == 3)
     }
+
+    // Reading through Store would also normalize legacy values on the next open.
+    let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
+    let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration("Nosh", schema: schema, url: url, cloudKitDatabase: .none)))
+    let entries = try context.fetch(FetchDescriptor<EntryRecord>())
+    #expect(entries.map(\.meal).sorted() == ["1", "2", "3", "3"])
+    let foods = try context.fetch(FetchDescriptor<FoodRecord>())
+    #expect(foods.first { $0.foodID == egg.id }?.mealCounts == ["3": 6])
   }
 
   @Test func nextMealFollowsTheDay() {

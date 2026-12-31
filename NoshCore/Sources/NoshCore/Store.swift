@@ -84,6 +84,8 @@ public struct KnownFood: Sendable, Identifiable {
   @ObservationIgnored private let context: ModelContext
   @ObservationIgnored private var dayCache: [Int: DayLog] = [:]
   private var foods: [String: KnownFood] = [:]
+  @ObservationIgnored private var searchOrder: [String]?
+  @ObservationIgnored private var searchWords: [String: [String]] = [:]
   public private(set) var dishes: [Dish] = []
   /// Goes up on every diary change. Reading a day also reads this, which keeps views current.
   public private(set) var revision = 0
@@ -95,24 +97,30 @@ public struct KnownFood: Sendable, Identifiable {
       ?? ModelConfiguration("Nosh", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
     context = ModelContext(try ModelContainer(for: schema, configurations: config))
     context.autosaveEnabled = false
-    try numberOldMeals()
-    for record in try context.fetch(FetchDescriptor<FoodRecord>()) { cache(record) }
+    try loadFoodsAndNumberOldMeals()
     try loadDishes()
   }
 
-  /// Rewrites entries saved under breakfast, lunch, dinner and snacks. Does nothing once they are numbered.
-  func numberOldMeals() throws {
+  /// Migrate named meals while populating the cache so each food is fetched only once.
+  private func loadFoodsAndNumberOldMeals() throws {
     let named = ["breakfast", "lunch", "dinner", "snacks"]
     for record in try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { named.contains($0.meal) })) {
       record.meal = (Meal(key: record.meal, at: record.loggedAt) ?? Meal(1)).key
     }
-    for record in try context.fetch(FetchDescriptor<FoodRecord>())
-    where record.mealCounts.keys.contains(where: named.contains) {
-      var counts: [String: Int] = [:]
-      for (key, count) in record.mealCounts {
-        counts[(Meal(key: key, at: record.lastUsed) ?? Meal(1)).key, default: 0] += count
+    let records = try context.fetch(FetchDescriptor<FoodRecord>())
+    foods.reserveCapacity(records.count)
+    for record in records {
+      let counts = record.mealCounts
+      if counts.keys.contains(where: named.contains) {
+        var numbered: [String: Int] = [:]
+        for (key, count) in counts {
+          numbered[(Meal(key: key, at: record.lastUsed) ?? Meal(1)).key, default: 0] += count
+        }
+        record.mealCounts = numbered
+        cache(record, mealCounts: numbered)
+      } else {
+        cache(record, mealCounts: counts)
       }
-      record.mealCounts = counts
     }
     if context.hasChanges { try context.save() }
   }
@@ -137,24 +145,54 @@ public struct KnownFood: Sendable, Identifiable {
 
   public func logs(_ days: [Day]) -> [DayLog] {
     _ = revision
-    if let first = days.min(), let last = days.max(), days.contains(where: { dayCache[$0.key] == nil }) {
-      let (low, high) = (first.key, last.key)
+    let missing = days.filter { dayCache[$0.key] == nil }
+    // A single miss uses log's equality fetch below. Batch only the other missing keys.
+    if missing.count > 1 {
+      let keys = missing.map(\.key)
       do {
         let records = try context.fetch(
           FetchDescriptor<EntryRecord>(
-            predicate: #Predicate { $0.dayKey >= low && $0.dayKey <= high }, sortBy: [SortDescriptor(\.loggedAt)]))
+            predicate: #Predicate { keys.contains($0.dayKey) }, sortBy: [SortDescriptor(\.loggedAt)]))
         let grouped = Dictionary(grouping: records.compactMap(\.value), by: \.day.key)
-        for day in days { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
+        for day in missing { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
       } catch {
-        storeLogger.error("Failed to fetch days \(low)...\(high): \(error)")
+        storeLogger.error("Failed to fetch days: \(error)")
       }
     }
-    return days.map { log($0) }
+    return days.map { dayCache[$0.key] ?? log($0) }
+  }
+
+  private nonisolated static var diaryFetch: FetchDescriptor<EntryRecord> {
+    FetchDescriptor(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)])
   }
 
   public var allEntries: [Entry] {
-    ((try? context.fetch(FetchDescriptor<EntryRecord>(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)]))) ?? [])
-      .compactMap(\.value)
+    ((try? context.fetch(Self.diaryFetch)) ?? []).compactMap(\.value)
+  }
+
+  public func exportCSV(to url: URL) async throws {
+    let startingRevision = revision
+    let temporary = url.deletingLastPathComponent().appending(path: UUID().uuidString)
+    try Data().write(to: temporary, options: .withoutOverwriting)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+
+    try await Self.writeDiary(from: context.container, to: temporary)
+    try Task.checkCancellation()
+    // Serialize publication with edits so an erase cannot leave a stale export.
+    guard revision == startingRevision else { throw CancellationError() }
+    guard rename(temporary.path, url.path) == 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+  }
+
+  @concurrent private static func writeDiary(from container: ModelContainer, to url: URL) async throws {
+    try Task.checkCancellation()
+    let context = ModelContext(container)
+    // Keep a single ordered fetch so equal timestamps can span batches.
+    var fetch = diaryFetch
+    fetch.includePendingChanges = false
+    let records = try context.fetch(fetch, batchSize: 512)
+    try CSVExport.write(records.lazy.compactMap(\.value), to: url)
   }
 
   @discardableResult
@@ -218,24 +256,53 @@ public struct KnownFood: Sendable, Identifiable {
 
   /// Foods most likely wanted for this meal: what is eaten at it often, weighted toward the last few weeks.
   public func suggestions(for meal: Meal, now: Date = Date(), limit: Int = 12) -> [KnownFood] {
+    guard limit > 0 else { return [] }
+    let mealKey = meal.key
     func score(_ k: KnownFood) -> Double {
       let days = max(0, now.timeIntervalSince(k.lastUsed) / 86_400)
-      let habit = Double(k.mealCounts[meal.key] ?? 0) * 3 + Double(k.useCount)
+      let habit = Double(k.mealCounts[mealKey] ?? 0) * 3 + Double(k.useCount)
       return log2(1 + habit) * exp(-days / 21) + (k.isFavorite ? 0.5 : 0)
     }
-    return Array(foods.values.filter { $0.useCount > 0 }.map { ($0, score($0)) }
-      .sorted { ($0.1, $0.0.id) > ($1.1, $1.0.id) }.prefix(limit).map(\.0))
+    let foods = self.foods
+    let batchSize = 2 * min(limit, foods.count)
+    var best: [(Double, String)] = []
+    var cutoff: (Double, String)?
+    for food in foods.values where food.useCount > 0 {
+      let rank = (score(food), food.id)
+      if let cutoff, rank <= cutoff { continue }
+      best.append(rank)
+      // Keep the best half. Later candidates must beat at least its last entry.
+      if best.count == batchSize {
+        best.sort(by: >)
+        best.removeLast(limit)
+        cutoff = best.last
+      }
+    }
+    best.sort(by: >)
+    return best.prefix(limit).compactMap { foods[$0.1] }
   }
 
   /// Foods the person has saved or logged whose name or brand holds every word.
   public func searchKnown(_ query: String, limit: Int = 8) -> [KnownFood] {
     let words = SearchText.words(query)
-    guard !words.isEmpty else { return [] }
-    return Array(foods.values.filter { known in
-      guard known.isCustom || known.isFavorite || known.useCount > 0 else { return false }
-      let have = SearchText.words(known.food.name + " " + (known.food.brand ?? ""))
-      return words.allSatisfy { w in have.contains { $0.hasPrefix(w) } }
-    }.sorted { ($0.useCount, $0.lastUsed) > ($1.useCount, $1.lastUsed) }.prefix(limit))
+    guard !words.isEmpty, limit > 0 else { return [] }
+    // Read the observable dictionary even on a cached miss.
+    let known = foods
+    var matches: [KnownFood] = []
+    for id in rankedFoodIDs() {
+      let have: [String]
+      if let cached = searchWords[id] {
+        have = cached
+      } else {
+        guard let food = known[id]?.food else { continue }
+        have = SearchText.words(food.name + " " + (food.brand ?? ""))
+        searchWords[id] = have
+      }
+      guard words.allSatisfy({ w in have.contains { $0.hasPrefix(w) } }), let item = known[id] else { continue }
+      matches.append(item)
+      if matches.count == limit { break }
+    }
+    return matches
   }
 
   public func saveCustom(_ food: Food) {
@@ -249,6 +316,8 @@ public struct KnownFood: Sendable, Identifiable {
     guard let record = foodRecord(id) else { return }
     context.delete(record)
     foods[id] = nil
+    searchOrder = nil
+    searchWords[id] = nil
     save()
   }
 
@@ -301,6 +370,8 @@ public struct KnownFood: Sendable, Identifiable {
       try context.fetch(FetchDescriptor<FoodRecord>()).forEach(context.delete)
       try context.fetch(FetchDescriptor<DishRecord>()).forEach(context.delete)
       foods = [:]
+      searchOrder = nil
+      searchWords = [:]
       dishes = []
       dayCache = [:]
       commit([])
@@ -310,6 +381,17 @@ public struct KnownFood: Sendable, Identifiable {
   }
 
   // MARK: Private
+
+  private func rankedFoodIDs() -> [String] {
+    if let searchOrder { return searchOrder }
+    // Sort lightweight keys once. Stable sorting preserves dictionary order for ties.
+    let ids = foods.values.compactMap { item -> (id: String, count: Int, date: Date)? in
+      guard item.isCustom || item.isFavorite || item.useCount > 0 else { return nil }
+      return (item.id, item.useCount, item.lastUsed)
+    }.sorted { ($0.count, $0.date) > ($1.count, $1.date) }.map(\.id)
+    searchOrder = ids
+    return ids
+  }
 
   private func record(_ id: UUID) -> EntryRecord? {
     do {
@@ -346,14 +428,16 @@ public struct KnownFood: Sendable, Identifiable {
     record.mealCounts[entry.meal.key, default: 0] += 1
     cache(record)
   }
-  private func cache(_ record: FoodRecord) {
+  private func cache(_ record: FoodRecord, mealCounts: [String: Int]? = nil) {
     guard let food = try? JSONDecoder().decode(Food.self, from: record.payload) else { return }
     let last = record.lastPortion.flatMap { try? JSONDecoder().decode(Portion.self, from: $0) }
     // An edited food can lose the serving that was used last. Fall back instead of logging a stale scale.
     let portion = last.flatMap { food.servings.contains($0.serving) ? $0 : nil } ?? food.defaultPortion
+    searchOrder = nil
+    if !searchWords.isEmpty { searchWords[food.id] = nil }
     foods[food.id] = KnownFood(
       food: food, portion: portion, isCustom: record.isCustom, isFavorite: record.isFavorite,
-      useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: record.mealCounts)
+      useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: mealCounts ?? record.mealCounts)
   }
   private func loadDishes() throws {
     dishes = try context.fetch(FetchDescriptor<DishRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
