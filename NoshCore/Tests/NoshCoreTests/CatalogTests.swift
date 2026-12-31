@@ -65,4 +65,44 @@ let catalog = try! Catalog(
       #expect(first.brand == nil, "\(query)")
     }
   }
+
+  @Test func spokenMealKeepsBothAmounts() async throws {
+    let meal = await catalog.review("I just ate two eggs and a cup of blueberries")
+    #expect(meal.single == nil)
+    #expect(meal.issues.isEmpty)
+    let lines = meal.suggestions.map(\.line)
+    try #require(lines.count == 2)
+    #expect(lines[0].food.name.hasPrefix("Egg"))
+    #expect(lines[0].portion.quantity == 2)
+    #expect(lines[1].food.name.hasPrefix("Blueberries"))
+    #expect(lines[1].portion.text == "1 cup")
+  }
+
+  @Test func singleSearchPreservesAmountsAndFoodNames() async throws {
+    let rice = try #require(await catalog.review("150g white rice").single)
+    #expect(rice == PhrasePart(quantity: 150, unit: "g", query: "white rice"))
+    #expect(await catalog.review("mac and cheese").single?.query == "mac and cheese")
+    for name in ["half and half", "Quarter Pounder", "Just Egg"] {
+      #expect(await catalog.review(name).single == PhrasePart(query: name))
+    }
+    #expect(await catalog.review("2% milk").single == PhrasePart(query: "2% milk"))
+    #expect(await catalog.review("one and a half cups of blueberries").single?.quantity == 1.5)
+    #expect(await catalog.review("eggs and half a cup of blueberries").suggestions.last?.line.portion.quantity == 0.5)
+  }
+
+  @Test(arguments: ["eggs, mysteryxyz rice", "eggs and two scoops of blueberries", "eggs, eggs"])
+  func incompleteMealsNeedReview(_ text: String) async {
+    let meal = await catalog.review(text)
+    #expect(meal.single == nil)
+    #expect(meal.suggestions.count == 1)
+    #expect(meal.issues.count == 1)
+  }
+
+  @Test func unsupportedMeasuresNeverUseTheDefault() {
+    let food = Food(id: "test", source: .custom, name: "Test", base: Nutrients(calories: 100),
+      servings: [Serving(label: "1 slice (1 cup)", scale: 1), Serving(label: "½ cup", scale: 1)])
+    #expect(food.portion(for: Phrase.part("2 cups test")) == nil)
+    #expect(food.portion(for: Phrase.part("150g test")) == nil)
+    #expect(food.portion(for: Phrase.part("2 slices test"))?.quantity == 2)
+  }
 }

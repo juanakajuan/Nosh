@@ -15,7 +15,7 @@ struct LogSheet: View {
 }
 
 enum LogRoute: Hashable {
-  case food(FoodLine, key: String? = nil)
+  case food(FoodLine)
   case menu(Restaurant)
   case restaurants
 }
@@ -29,7 +29,8 @@ struct FoodPicker: View {
   @State private var text = ""
   @State private var path: [LogRoute] = []
   @State private var results = SearchResults()
-  @State private var order: [Catalog.Suggestion] = []
+  @State private var review = Catalog.MealReview()
+  @State private var searched = ""
   @State private var packaged: [Food] = []
   @State private var packagedState = PackagedState.idle
   @State private var scanning = false
@@ -49,7 +50,7 @@ struct FoodPicker: View {
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        if query.isEmpty { emptyQuery } else { matches }
+        if query.isEmpty { emptyQuery } else if searched == query { matches }
         Color.clear.frame(height: 8).row(.hidden)
       }
       .plainRows()
@@ -59,7 +60,7 @@ struct FoodPicker: View {
       .toolbar { toolbar }
       .navigationDestination(for: LogRoute.self) { route in
         switch route {
-        case .food(let line, let key): FoodDetailView(line: line, purpose: .add(session, key: key))
+        case .food(let line): FoodDetailView(line: line, purpose: .add(session))
         case .menu(let restaurant): RestaurantMenuView(restaurant: restaurant, session: session)
         case .restaurants: RestaurantListView()
         }
@@ -129,7 +130,7 @@ struct FoodPicker: View {
     if usual.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
         Text("Type it the way you would say it").font(.headline)
-        ForEach(["chick-fil-a sandwich, fries and a coke", "2 eggs, toast, coffee", "150g chicken breast"], id: \.self) { example in
+        ForEach(["chick-fil-a sandwich, fries and a coke", "two eggs and a cup of blueberries", "150g chicken breast"], id: \.self) { example in
           Button { text = example } label: {
             Text(example).foregroundStyle(Color.inkSecondary)
               .frame(maxWidth: .infinity, minHeight: Metric.tap, alignment: .leading)
@@ -143,22 +144,32 @@ struct FoodPicker: View {
   // MARK: Results
 
   @ViewBuilder private var matches: some View {
-    if order.count > 1 {
+    if review.single == nil {
       Section {
-        ForEach(order) { item in
-          AddRow(line: item.line, isAdded: session.isAdded(orderKey(item))) {
-            session.toggle([item.line], key: orderKey(item))
-          } open: { path.append(.food(item.line, key: orderKey(item))) }
+        ForEach(review.issues.indices, id: \.self) { index in
+          Label(review.issues[index], systemImage: "exclamationmark.circle")
+            .font(.detail).padding(.vertical, 10).row()
         }
-        let missing = order.filter { !session.isAdded(orderKey($0)) }
-        if !missing.isEmpty {
-          Button("Add all \(missing.count), \(missing.map(\.line.nutrients).total().calories.whole) cal") {
-            withAnimation(.snappy) { for item in missing { session.add([item.line], key: orderKey(item)) } }
+        ForEach(review.suggestions) { item in lineRow(item.line) }
+        let missing = review.suggestions.filter { !session.isAdded($0.line.food.id) }
+        if review.issues.isEmpty && !missing.isEmpty {
+          let action = missing.count == review.suggestions.count ? "Add all" : "Add remaining"
+          Button("\(action) \(missing.count) · \(missing.map(\.line.nutrients).total().calories.whole) cal") {
+            withAnimation(.snappy) {
+              for item in missing where !session.isAdded(item.line.food.id) {
+                session.add([item.line], key: item.line.food.id)
+              }
+            }
           }
           .buttonStyle(PrimaryButton()).padding(.vertical, 12).row(.hidden)
         }
-      } header: { SectionLabel("Your order") }
+      } header: { SectionLabel("Review foods and portions") }
+    } else if let part = review.single {
+      singleMatches(part)
     }
+  }
+
+  @ViewBuilder private func singleMatches(_ part: PhrasePart) -> some View {
     if let restaurant = results.restaurant {
       NavigationLink(value: LogRoute.menu(restaurant)) {
         HStack(spacing: 12) {
@@ -168,41 +179,57 @@ struct FoodPicker: View {
         }.frame(minHeight: 52)
       }.row()
     }
-    let known = order.count > 1 ? [] : app.store.searchKnown(query)
+    let known = app.store.searchKnown(part.query)
     let dishes = app.store.dishes.filter { $0.name.localizedStandardContains(query) }
     if !known.isEmpty || !dishes.isEmpty {
       Section {
         ForEach(dishes) { dishRow($0) }
-        ForEach(known) { lineRow($0.line) }
+        ForEach(known) { searchRow($0.line, part: part) }
       } header: { SectionLabel("Yours") }
     }
     let seen = Set(known.map(\.id))
-    let foods = order.count > 1 ? [] : results.foods.filter { !seen.contains($0.id) }
+    let foods = results.foods.filter { !seen.contains($0.id) }
     if !foods.isEmpty {
-      Section { ForEach(foods.prefix(25)) { lineRow(app.store.line(for: $0)) } } header: { SectionLabel("All foods") }
+      Section { ForEach(foods.prefix(25)) { searchRow(app.store.line(for: $0), part: part) } } header: { SectionLabel("All foods") }
     }
-    if order.count < 2 {
-      let extra = packaged.filter { !seen.contains($0.id) }
-      Section {
-        ForEach(extra) { lineRow(app.store.line(for: $0)) }
-        switch packagedState {
-        case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 44).row(.hidden)
-        case .failed:
-          Text("Packaged products need a connection. Everything above works offline.")
-            .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 12).row(.hidden)
-        case .idle: EmptyView()
-        }
-      } header: { if !extra.isEmpty || packagedState == .loading { SectionLabel("Packaged products") } }
-      Button("Create \u{201C}\(query)\u{201D}", systemImage: "square.and.pencil") { creating = true }
-        .frame(minHeight: 52).row(.hidden)
+    let local = seen.union(foods.prefix(25).map(\.id))
+    let extra = packaged.filter { !local.contains($0.id) }
+    Section {
+      ForEach(extra) { searchRow(app.store.line(for: $0), part: part) }
+      switch packagedState {
+      case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 44).row(.hidden)
+      case .failed:
+        Text("Packaged products need a connection. Everything above works offline.")
+          .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 12).row(.hidden)
+      case .idle: EmptyView()
+      }
+    } header: { if !extra.isEmpty || packagedState == .loading { SectionLabel("Packaged products") } }
+    Button("Create \u{201C}\(query)\u{201D}", systemImage: "square.and.pencil") { creating = true }
+      .frame(minHeight: 52).row(.hidden)
+  }
+
+  @ViewBuilder private func searchRow(_ line: FoodLine, part: PhrasePart) -> some View {
+    if let portion = line.food.portion(for: part) {
+      lineRow(FoodLine(food: line.food, portion: portion))
+    } else if let unit = part.unit {
+      Button { path.append(.food(line)) } label: {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(line.food.name).font(.item)
+          Text("No \(unit) measure. Choose a portion.").font(.detail).foregroundStyle(Color.inkSecondary)
+        }.padding(.vertical, 10)
+      }.row()
+    } else {
+      lineRow(line)
     }
   }
 
-  private func orderKey(_ item: Catalog.Suggestion) -> String { "order:\(item.id)" }
-
   private func lineRow(_ line: FoodLine) -> some View {
-    AddRow(line: line, isAdded: session.isAdded(line.food.id)) { session.toggle([line], key: line.food.id) } open: {
-      path.append(.food(line))
+    let key = line.food.id
+    let added = session.addedLine(key)
+    return AddRow(line: added ?? line, isAdded: added != nil) {
+      session.toggle([line], key: key)
+    } open: {
+      path.append(.food(added ?? line))
     }
   }
 
@@ -219,23 +246,26 @@ struct FoodPicker: View {
     guard !Task.isCancelled else { return }
     packaged = []
     packagedState = .idle
-    guard !query.isEmpty else {
-      results = SearchResults()
-      order = []
+    searched = ""
+    guard !query.isEmpty else { return }
+    let asked = query
+    let parsed = await app.catalog.review(asked)
+    guard !Task.isCancelled, query == asked else { return }
+    review = parsed
+    guard let part = parsed.single else {
+      searched = asked
       return
     }
-    let asked = query
-    let parts = await app.catalog.breakdown(asked)
-    let found = await app.catalog.search(asked)
+    let found = await app.catalog.search(part.query)
     guard !Task.isCancelled, query == asked else { return }
-    order = parts
+    searched = asked
     results = found
-    guard parts.count < 2, found.restaurant == nil, asked.count >= 3 else { return }
+    guard found.restaurant == nil, part.query.count >= 3 else { return }
     try? await Task.sleep(for: .milliseconds(450))
     guard !Task.isCancelled, query == asked else { return }
     packagedState = .loading
     do {
-      let products = try await app.lookup.search(asked) { @MainActor partial in
+      let products = try await app.lookup.search(part.query) { @MainActor partial in
         guard !Task.isCancelled, query == asked else { return }
         packaged = partial
       }

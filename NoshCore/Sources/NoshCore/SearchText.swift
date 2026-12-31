@@ -51,7 +51,7 @@ public struct PhrasePart: Hashable, Sendable {
 public enum Phrase {
   private static let numbers: [String: Double] = [
     "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-    "nine": 9, "ten": 10, "half": 0.5, "couple": 2, "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3,
+    "nine": 9, "ten": 10, "half": 0.5, "quarter": 0.25, "couple": 2, "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3,
   ]
   private static let units: [String: String] = [
     "g": "g", "gram": "g", "grams": "g", "oz": "oz", "ounce": "oz", "ounces": "oz", "lb": "lb", "lbs": "lb",
@@ -61,21 +61,37 @@ public enum Phrase {
     "bottle": "bottle", "bottles": "bottle", "bowl": "bowl", "bowls": "bowl", "scoop": "scoop", "scoops": "scoop",
   ]
 
+  // Keep spoken fractions together before treating "and" as a food separator.
+  private static func normalize(_ text: String) -> String {
+    text.replacing(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) and (?:a )?half\b/.ignoresCase()) {
+      String($0.1) + " ½"
+    }
+    .replacing(/\bhalf (?:a|an)\b/.ignoresCase(), with: "½")
+    .replacing(/\ba (half|quarter|couple)\b/.ignoresCase()) { String($0.1) }
+  }
+
   /// Splits only on marks that always separate foods.
   public static func parts(_ text: String) -> [PhrasePart] {
     text.split { ",;\n+".contains($0) }.map { part(String($0)) }.filter { !$0.query.isEmpty }
   }
 
-  /// Splits on "and" and "with". Only for text that matches no single food, so "mac and cheese" stays whole.
+  /// Candidate splits. The catalog keeps compound food names together.
   public static func softParts(_ text: String) -> [PhrasePart] {
-    text.replacing(/\s+(and|with|plus|&)\s+/.ignoresCase(), with: ",").split(separator: ",")
+    normalize(text).replacing(/\bhalf and half\b/.ignoresCase(), with: "half-and-half")
+      .replacing(/\s+(and|with|plus|&)\s+/.ignoresCase(), with: ",").split(separator: ",")
       .map { part(String($0)) }.filter { !$0.query.isEmpty }
   }
 
   public static func part(_ text: String) -> PhrasePart {
-    var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-    while let first = words.first?.lowercased(), ["and", "with", "i", "had", "ate", "some", "plus"].contains(first) {
+    var words = normalize(text).split(whereSeparator: \.isWhitespace).map(String.init)
+    while let first = words.first?.lowercased(), ["and", "with", "i", "had", "ate", "some", "plus"].contains(first)
+      || (first == "just" && ["had", "ate"].contains(words.dropFirst().first?.lowercased() ?? "")) {
       words.removeFirst()
+    }
+    // A leading fraction can be part of a food name.
+    let name = words.joined(separator: " ")
+    if name.firstMatch(of: /^(half and half|quarter pounder)\b/.ignoresCase()) != nil {
+      return PhrasePart(query: name)
     }
     var quantity: Double?
     var unit: String?
@@ -124,9 +140,15 @@ extension Food {
       return Portion(
         serving: Serving(label: "1 \(unit)", scale: known.scale / weight * grams, grams: grams), quantity: quantity)
     }
-    let match = servings.first { SearchText.words($0.label).contains { $0.hasPrefix(unit) } }
-      ?? (unit == "tablespoon" ? servings.first { $0.label.localizedCaseInsensitiveContains("tbsp") } : nil)
-      ?? (unit == "teaspoon" ? servings.first { $0.label.localizedCaseInsensitiveContains("tsp") } : nil)
-    return Portion(serving: match ?? servings[0], quantity: quantity)
+    // Only a one-unit measure can be multiplied directly. "½ cup" or
+    // "1 slice (2 tbsp)" would give the wrong amount for a cup or tablespoon.
+    let match = servings.first { serving in
+      let words = SearchText.words(serving.label)
+      guard serving.label.hasPrefix("1 "), words.count > 1 else { return false }
+      return words[1] == unit || words[1] == unit + "s"
+        || (unit == "tablespoon" && words[1] == "tbsp")
+        || (unit == "teaspoon" && words[1] == "tsp")
+    }
+    return match.map { Portion(serving: $0, quantity: quantity) }
   }
 }

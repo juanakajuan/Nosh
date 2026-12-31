@@ -251,42 +251,71 @@ extension Catalog {
     public let index: Int
     public let part: PhrasePart
     public let line: FoodLine
-    public var id: String { "\(index):\(part.query):\(line.food.id)" }
+    public var id: String { line.food.id }
   }
 
-  /// Turns "chick-fil-a sandwich, fries and a coke" into one best food per item. A chain named once
-  /// applies to the items after it. Empty when the text is a single food.
+  public struct MealReview: Sendable {
+    public fileprivate(set) var single: PhrasePart?
+    public fileprivate(set) var suggestions: [Suggestion] = []
+    public fileprivate(set) var issues: [String] = []
+    public init() {}
+  }
+
   public func breakdown(_ text: String) -> [Suggestion] {
-    var parts = Phrase.parts(text).flatMap { p -> [PhrasePart] in
+    review(text).suggestions
+  }
+
+  /// A single food stays searchable. For a meal, keep every unresolved item visible.
+  public func review(_ text: String) -> MealReview {
+    var review = MealReview()
+    let parts = Phrase.parts(text).flatMap { p -> [PhrasePart] in
       let soft = Phrase.softParts(p.query)
-      guard soft.count > 1, !matchesWhole(p.query) else { return [p] }
+      guard soft.count > 1,
+        soft.dropFirst().contains(where: { $0.quantity != nil }) || !matchesWhole(p.query)
+      else { return [p] }
       var first = soft[0]
       first.quantity = first.quantity ?? p.quantity
       first.unit = first.unit ?? p.unit
       return [first] + soft.dropFirst()
     }
-    guard parts.count > 1 else { return [] }
+    guard parts.count > 1 else {
+      review.single = parts.first ?? PhrasePart(query: text)
+      return review
+    }
+    guard parts.count <= 12 else {
+      review.issues.append("Split this meal into groups of 12 foods or fewer.")
+      return review
+    }
     var chain: Restaurant?
-    var out: [Suggestion] = []
-    parts = Array(parts.prefix(12))
-    for part in parts {
+    var seen = Set<String>()
+    for (index, part) in parts.enumerated() {
       var query = part.query
       if let (restaurant, rest) = splitRestaurant(query) {
         chain = restaurant
         if rest.isEmpty { continue }
         query = rest
       }
-      let weighed = part.unit.map { ["g", "oz", "lb"].contains($0) } ?? false
-      func usable(_ foods: [Food]) -> Food? {
-        weighed ? foods.first { $0.servings.contains { $0.grams != nil } } : foods.first
+      // Loose OR matches are useful for browsing, but can drop a key word in a meal.
+      let own = chain.map { match(query, brand: $0.name, limit: 1, loose: false) }
+      guard let best = own?.first ?? match(query, brand: nil, limit: 1, loose: false).first else {
+        review.issues.append("No match for “\(part.query)”. Try another name.")
+        continue
       }
-      let own = chain.flatMap { usable(match(query, brand: $0.name, limit: 20, loose: false)) }
-      let best = own ?? usable(match(query, brand: nil, limit: 40))
-      if let best {
-        out.append(Suggestion(index: out.count, part: part, line: FoodLine(food: best, portion: best.portion(for: part))))
+      let portion = best.portion(for: part)
+      if let unit = part.unit, portion == nil {
+        review.issues.append("“\(part.query)” has no \(unit) measure. Try another unit.")
+        continue
       }
+      guard seen.insert(best.id).inserted else {
+        review.issues.append("“\(best.name)” appears twice. Combine the amounts.")
+        continue
+      }
+      review.suggestions.append(Suggestion(index: index, part: part, line: FoodLine(food: best, portion: portion)))
     }
-    return out
+    if review.suggestions.isEmpty && review.issues.isEmpty {
+      review.issues.append("Include the foods you ordered at each restaurant.")
+    }
+    return review
   }
 
   private func matchesWhole(_ query: String) -> Bool {

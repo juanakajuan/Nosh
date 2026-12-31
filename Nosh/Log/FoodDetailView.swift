@@ -3,7 +3,7 @@ import SwiftUI
 
 struct FoodDetailView: View {
   enum Purpose {
-    case add(LogSession, key: String? = nil)
+    case add(LogSession)
     case edit(Entry)
   }
   @Environment(AppModel.self) private var app
@@ -73,7 +73,7 @@ struct FoodDetailView: View {
     .scrollDismissesKeyboard(.interactively)
     .safeAreaInset(edge: .bottom) {
       Button(actionTitle, action: commit).buttonStyle(PrimaryButton())
-        .disabled(line.portion.quantity <= 0)
+        .disabled(line.portion.quantity <= 0 || alreadyAdded)
         .padding(.horizontal, Metric.gutter).padding(.vertical, 10).background(Color.canvas)
     }
     .navigationBarTitleDisplayMode(.inline)
@@ -102,9 +102,15 @@ struct FoodDetailView: View {
   /// The day can change here, so the entry's own meal must stay in the list.
   private var mealChoices: [Meal] { Meal.first(max(app.mealChoices(on: Day(time)).count, meal.number)) }
 
+  private var alreadyAdded: Bool {
+    guard case .add(let session) = purpose else { return false }
+    return session.isAdded(line.food.id)
+  }
+
   private var actionTitle: String {
-    switch purpose {
-    case .add(let session, _): session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient"
+    if alreadyAdded { return "Already added" }
+    return switch purpose {
+    case .add(let session): session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient"
     case .edit: "Save"
     }
   }
@@ -123,8 +129,9 @@ struct FoodDetailView: View {
 
   private func commit() {
     switch purpose {
-    case .add(let session, let key):
-      withAnimation(.snappy) { session.add([line], key: key ?? line.food.id) }
+    case .add(let session):
+      guard !alreadyAdded else { return }
+      withAnimation(.snappy) { session.add([line], key: line.food.id) }
     case .edit(var entry):
       if line.food.source == .photo {
         let name = line.food.name.trimmingCharacters(in: .whitespacesAndNewlines)
