@@ -120,7 +120,7 @@ public actor Catalog {
   // MARK: Matching
 
   private static let columns =
-    "key, source, name, brand, category, kcal, protein, carbs, fat, fiber, sugar, satfat, sodium, cholesterol, potassium, servings, rank"
+    "key, source, name, brand, category, kcal, protein, carbs, fat, fiber, sugar, satfat, sodium, cholesterol, potassium, servings, rank, guide_year"
 
   private func match(_ text: String, brand: String?, limit: Int, loose: Bool = true) -> [Food] {
     let words = SearchText.contentWords(text)
@@ -242,7 +242,7 @@ public actor Catalog {
         calories: number(row, 5) ?? 0, protein: number(row, 6) ?? 0, carbs: number(row, 7) ?? 0,
         fat: number(row, 8) ?? 0, fiber: number(row, 9), sugar: number(row, 10), saturatedFat: number(row, 11),
         sodium: number(row, 12), cholesterol: number(row, 13), potassium: number(row, 14)),
-      servings: servings)
+      servings: servings, restaurantGuideYear: number(row, 17).map(Int.init))
   }
 }
 
@@ -257,7 +257,34 @@ extension Catalog {
   public struct MealReview: Sendable {
     public fileprivate(set) var single: PhrasePart?
     public fileprivate(set) var suggestions: [Suggestion] = []
-    public fileprivate(set) var issues: [String] = []
+    public struct Issue: Identifiable, Hashable, Sendable {
+      public let id: Int
+      public let part: PhrasePart
+      public let message: String
+      public let food: Food?
+
+      public func draft(for food: Food) -> FoodLine {
+        FoodLine(food: food, portion: food.portion(for: part))
+      }
+    }
+
+    public fileprivate(set) var issues: [Issue] = []
+    public fileprivate(set) var notice: String?
+
+    /// Only change the selected slot. Logging stays with the review's add buttons.
+    public mutating func resolve(_ issue: Issue, with line: FoodLine) {
+      guard issues.contains(issue), !suggestions.contains(where: { $0.id == line.food.id }),
+        line.portion.quantity.isFinite, line.portion.quantity > 0
+      else { return }
+      suggestions.append(Suggestion(index: issue.id, part: issue.part, line: line))
+      suggestions.sort { $0.index < $1.index }
+      skip(issue)
+    }
+
+    public mutating func skip(_ issue: Issue) {
+      issues.removeAll { $0 == issue }
+    }
+
     public init() {}
   }
 
@@ -283,7 +310,7 @@ extension Catalog {
       return review
     }
     guard parts.count <= 12 else {
-      review.issues.append("Split this meal into groups of 12 foods or fewer.")
+      review.notice = "Split this meal into groups of 12 foods or fewer."
       return review
     }
     var chain: Restaurant?
@@ -298,22 +325,22 @@ extension Catalog {
       // Loose OR matches are useful for browsing, but can drop a key word in a meal.
       let own = chain.map { match(query, brand: $0.name, limit: 1, loose: false) }
       guard let best = own?.first ?? match(query, brand: nil, limit: 1, loose: false).first else {
-        review.issues.append("No match for “\(part.query)”. Try another name.")
+        review.issues.append(.init(id: index, part: part, message: "No match for “\(part.query)”.", food: nil))
         continue
       }
       let portion = best.portion(for: part)
       if let unit = part.unit, portion == nil {
-        review.issues.append("“\(part.query)” has no \(unit) measure. Try another unit.")
+        review.issues.append(.init(id: index, part: part, message: "“\(part.query)” has no \(unit) measure.", food: best))
         continue
       }
       guard seen.insert(best.id).inserted else {
-        review.issues.append("“\(best.name)” appears twice. Combine the amounts.")
+        review.issues.append(.init(id: index, part: part, message: "“\(best.name)” appears twice.", food: nil))
         continue
       }
       review.suggestions.append(Suggestion(index: index, part: part, line: FoodLine(food: best, portion: portion)))
     }
     if review.suggestions.isEmpty && review.issues.isEmpty {
-      review.issues.append("Include the foods you ordered at each restaurant.")
+      review.notice = "Include the foods you ordered at each restaurant."
     }
     return review
   }

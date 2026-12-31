@@ -69,3 +69,29 @@ class MenuStatCacheTests(unittest.TestCase):
         with patch.object(catalog, "menustat_pages", interrupted), self.assertRaises(TimeoutError):
             catalog.download_menustat(self.cache)
         self.assertFalse(self.cache.exists())
+
+
+class RestaurantGuideTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "facts.csv"
+        self.header = "brand,name,guide_year,serving,kcal,protein,carbs,fat,fiber,sugar,satfat,sodium,cholesterol\n"
+        self.row = "Chain,Soup,2026,8 fl oz,120,6,15,4,,0,1,400,5\n"
+        self.item = {"brand": "Chain", "name": "Soup", "fiber": 2, "potassium": 120}
+
+    def test_full_panel_replaces_old_portion_without_filling_unknowns(self):
+        self.path.write_text(self.header + self.row)
+        catalog.refresh_restaurants([self.item], self.path)
+        self.assertIsNone(self.item["fiber"])
+        self.assertIsNone(self.item["potassium"])
+        self.assertEqual(self.item["sugar"], 0)
+        self.assertEqual(json.loads(self.item["servings"]), [{"label": "8 fl oz", "scale": 1}])
+
+    def test_rejects_bad_guides_and_ambiguous_matches(self):
+        for rows in (self.row * 2, self.row.replace("Soup", "Soup Kids"),
+                     self.row.replace("8 fl oz", "0 g"), self.row.replace(",6,", ",,"),
+                     self.row.replace("400", "nan"), self.row.replace("2026", "2018")):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.path.write_text(self.header + rows)
+                catalog.refresh_restaurants([self.item.copy()], self.path)

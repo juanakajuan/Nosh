@@ -16,6 +16,28 @@ let catalog = try! Catalog(
     #expect(top.contains { $0.hasPrefix(expected) }, "\(query): \(top)")
   }
 
+  @Test func guideFactsSurviveSearchAndDiaryEncoding() async throws {
+    let fries = try #require(await catalog.search("medium fries chick-fil-a").foods.first)
+    #expect(fries.id == "menu:12690")
+    #expect(fries.restaurantGuideYear == 2026)
+    #expect(fries.base.calories == 420)
+    #expect(fries.defaultPortion.grams == 125)
+    #expect(fries.base.potassium == nil)
+    let saved = try JSONEncoder().encode(fries)
+    #expect(try JSONDecoder().decode(Food.self, from: saved) == fries)
+
+    let menu = await catalog.menu("Chipotle")
+    let queso = try #require(menu.first { $0.id == "menu:171432" })
+    #expect(queso.restaurantGuideYear == 2025)
+    #expect(queso.base.fiber == nil)
+    #expect(queso.defaultPortion.grams == 226.8)
+    let salsa = try #require(menu.first { $0.id == "menu:13050" })
+    #expect(salsa.defaultPortion.grams == nil)
+    #expect(salsa.base.fiber == 0)
+    let legacy = try #require(menu.first { $0.id == "menu:13032" })
+    #expect(legacy.restaurantGuideYear == nil)
+  }
+
   @Test func restaurantFilterPreservesMatchesAndOrder() {
     for query in ["", " ", "---", "chi", "CHÍCK fil", "McDonald’s", "co be", "sbux", "no such chain"] {
       let expected = catalog.restaurants.filter {
@@ -104,5 +126,43 @@ let catalog = try! Catalog(
     #expect(food.portion(for: Phrase.part("2 cups test")) == nil)
     #expect(food.portion(for: Phrase.part("150g test")) == nil)
     #expect(food.portion(for: Phrase.part("2 slices test"))?.quantity == 2)
+  }
+}
+
+extension CatalogTests {
+  @Test func correctionsPreserveOrderAndOtherMatches() async throws {
+    var meal = await catalog.review("150g mysteryxyz, eggs, two scoops of blueberries")
+    let eggs = try #require(meal.suggestions.first)
+    let missing = try #require(meal.issues.first)
+    let unsupported = try #require(meal.issues.last)
+    let berries = try #require(unsupported.food)
+    #expect(unsupported.part.unit == "scoop")
+    var chosen = unsupported.draft(for: berries)
+    chosen.portion.quantity = 0.5
+    meal.resolve(unsupported, with: chosen)
+    #expect(meal.issues == [missing])
+    let rice = try #require(await catalog.search("white rice").foods.first)
+    let replacement = missing.draft(for: rice)
+    #expect(replacement.portion.quantity == 150)
+    meal.resolve(missing, with: replacement)
+    #expect(meal.suggestions.map(\.line) == [replacement, eggs.line, chosen])
+    #expect(meal.issues.isEmpty)
+  }
+
+  @Test func repeatedIssuesAreIndependentAndCannotAddTwice() async throws {
+    var meal = await catalog.review("eggs, mysteryxyz, mysteryxyz")
+    let eggs = try #require(meal.suggestions.first)
+    let first = try #require(meal.issues.first)
+    let second = try #require(meal.issues.last)
+    meal.resolve(first, with: eggs.line)
+    #expect(meal.issues.count == 2)
+    let banana = try #require(await catalog.search("banana").foods.first)
+    meal.resolve(first, with: first.draft(for: banana))
+    meal.resolve(second, with: second.draft(for: banana))
+    #expect(meal.issues == [second])
+    meal.skip(second)
+    meal.resolve(second, with: FoodLine(food: try #require(await catalog.search("rice").foods.first)))
+    #expect(meal.issues.isEmpty)
+    #expect(meal.suggestions.map(\.id) == [eggs.id, banana.id])
   }
 }

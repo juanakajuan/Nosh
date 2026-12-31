@@ -30,6 +30,7 @@ struct FoodPicker: View {
   @State private var path: [LogRoute] = []
   @State private var results = SearchResults()
   @State private var review = Catalog.MealReview()
+  @State private var correcting: Catalog.MealReview.Issue?
   @State private var searched = ""
   @State private var packaged: [Food] = []
   @State private var packagedState = PackagedState.idle
@@ -81,6 +82,9 @@ struct FoodPicker: View {
     .onDisappear { session.finish() }
     .fullScreenCover(isPresented: $scanning) { ScannerView(session: session) }
     .fullScreenCover(item: $photo) { MealPhotoView(session: session, closesLog: $0 == .request) }
+    .sheet(item: $correcting) { issue in
+      MealCorrectionView(issue: issue, review: $review, session: session)
+    }
     .sheet(isPresented: $quickAdding) { QuickAddView(session: session) }
     .sheet(isPresented: $creating) {
       FoodEditor(name: query) { food in session.add([FoodLine(food: food)], key: food.id) }
@@ -146,9 +150,21 @@ struct FoodPicker: View {
   @ViewBuilder private var matches: some View {
     if review.single == nil {
       Section {
-        ForEach(review.issues.indices, id: \.self) { index in
-          Label(review.issues[index], systemImage: "exclamationmark.circle")
-            .font(.detail).padding(.vertical, 10).row()
+        if let notice = review.notice {
+          Label(notice, systemImage: "exclamationmark.circle").font(.detail).padding(.vertical, 10).row()
+        } else if review.issues.isEmpty && review.suggestions.isEmpty {
+          Text("All foods skipped. Edit the description to start over.").font(.detail).row()
+        }
+        ForEach(review.issues) { issue in
+          Button {
+            focused = false
+            correcting = issue
+          } label: {
+            VStack(alignment: .leading, spacing: 5) {
+              Label(issue.message, systemImage: "exclamationmark.circle").font(.detail)
+              Text(issue.food == nil ? "Find food" : "Choose portion").font(.item).foregroundStyle(Color.accentColor)
+            }.padding(.vertical, 10)
+          }.row()
         }
         ForEach(review.suggestions) { item in lineRow(item.line) }
         let missing = review.suggestions.filter { !session.isAdded($0.line.food.id) }

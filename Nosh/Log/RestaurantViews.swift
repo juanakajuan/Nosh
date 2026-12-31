@@ -38,7 +38,9 @@ struct RestaurantMenuView: View {
         ForEach(sections, id: \.0) { name, foods in
           Section { ForEach(foods) { row($0) } } header: { SectionLabel(name) }
         }
-        Text("Published by \(restaurant.name) in 2018 and collected by NYC Health. Recipes and sizes may have changed since.")
+        Text(menu.contains { $0.restaurantGuideYear != nil }
+          ? "Some items use the restaurant’s nutrition guide. Others come from NYC Health MenuStat (2018). Open an item to see its source."
+          : "Source: NYC Health MenuStat (2018). Recipes and sizes may have changed.")
           .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 16).row(.hidden)
       } else {
         ForEach(found) { row($0) }

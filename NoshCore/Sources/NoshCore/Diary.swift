@@ -53,7 +53,7 @@ public struct Day: Hashable, Comparable, Codable, Sendable, Identifiable {
   public func trailing(_ count: Int) -> [Day] { (0..<count).reversed().map { adding(-$0) } }
 }
 
-public struct Entry: Identifiable, Hashable, Sendable {
+public struct Entry: Codable, Identifiable, Hashable, Sendable {
   public let id: UUID
   public var day: Day
   public var meal: Meal

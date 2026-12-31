@@ -118,7 +118,12 @@ struct FoodDetailView: View {
   private var source: String {
     switch line.food.source {
     case .usda: "Source: USDA FoodData Central."
-    case .restaurant: "Source: published by the restaurant in 2018, collected by NYC Health (MenuStat). It may have changed since."
+    case .restaurant:
+      switch line.food.restaurantGuideYear {
+      case 2025: "Source: the restaurant’s 2025 US nutrition guide."
+      case let year?: "Source: the restaurant’s US nutrition guide, checked in \(year)."
+      case nil: "Source: NYC Health MenuStat, 2018. Recipes and sizes may have changed."
+      }
     case .openFoodFacts: "Source: \(line.food.id.hasPrefix("fdc:") ? "USDA branded foods" : "Open Food Facts, a community database"). Check it against the package."
     case .custom: "One of your own foods."
     case .recipe: "One of your recipes."
