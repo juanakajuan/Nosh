@@ -199,17 +199,34 @@ private let egg = Food(
         context.insert(record)
       }
       let food = FoodRecord(egg)
-      food.useCount = 4
-      food.mealCounts = ["dinner": 3, "snacks": 1]
+      food.useCount = 6
+      food.mealCounts = ["dinner": 3, "snacks": 1, "3": 2]
       food.lastUsed = evening
       context.insert(food)
+
+      var other = egg
+      other.id = "usda:2"
+      let favorite = FoodRecord(other)
+      favorite.isFavorite = true
+      favorite.lastPortion = try JSONEncoder().encode(Portion(serving: egg.servings[0], quantity: 3))
+      context.insert(favorite)
       try context.save()
     }
     for _ in 1...2 {
       let store = try Store(url: url)
       #expect(store.log(day).entries.map(\.meal.number).sorted() == [1, 2, 3, 3])
-      #expect(store.known("usda:1")?.mealCounts == ["3": 4])
+      #expect(store.suggestions(for: Meal(3)).first?.mealCounts == ["3": 6])
+      #expect(store.favorites.map(\.id) == ["usda:2"])
+      #expect(store.favorites.first?.portion.quantity == 3)
     }
+
+    // Reading through Store would also normalize legacy values on the next open.
+    let schema = Schema([EntryRecord.self, FoodRecord.self, DishRecord.self])
+    let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration("Nosh", schema: schema, url: url, cloudKitDatabase: .none)))
+    let entries = try context.fetch(FetchDescriptor<EntryRecord>())
+    #expect(entries.map(\.meal).sorted() == ["1", "2", "3", "3"])
+    let foods = try context.fetch(FetchDescriptor<FoodRecord>())
+    #expect(foods.first { $0.foodID == egg.id }?.mealCounts == ["3": 6])
   }
 
   @Test func nextMealFollowsTheDay() {

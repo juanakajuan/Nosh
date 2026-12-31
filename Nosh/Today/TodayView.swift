@@ -187,7 +187,7 @@ private struct WeekStrip: View {
       LazyHStack(spacing: 0) {
         ForEach(-104...0, id: \.self) { week in
           HStack(spacing: 0) {
-            ForEach(days(week)) { day in cell(day) }
+            ForEach(app.store.logs(days(week))) { log in cell(log) }
           }
           .padding(.horizontal, 12).containerRelativeFrame(.horizontal)
         }
@@ -199,9 +199,10 @@ private struct WeekStrip: View {
     .frame(height: 76).dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
-  private func cell(_ day: Day) -> some View {
+  private func cell(_ log: DayLog) -> some View {
+    let day = log.day
     let selected = day == app.day
-    let filled = min(app.store.log(day).total.calories / max(app.goals.calories, 1), 1)
+    let filled = min(log.total.calories / max(app.goals.calories, 1), 1)
     return Button { withAnimation(.snappy) { app.day = day } } label: {
       VStack(spacing: 6) {
         Text(day.date.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(Color.inkSecondary)

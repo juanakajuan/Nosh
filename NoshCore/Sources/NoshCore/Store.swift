@@ -88,24 +88,30 @@ public struct KnownFood: Sendable, Identifiable {
       ?? ModelConfiguration("Nosh", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
     context = ModelContext(try ModelContainer(for: schema, configurations: config))
     context.autosaveEnabled = false
-    try numberOldMeals()
-    for record in try context.fetch(FetchDescriptor<FoodRecord>()) { cache(record) }
+    try loadFoodsAndNumberOldMeals()
     try loadDishes()
   }
 
-  /// Rewrites entries saved under breakfast, lunch, dinner and snacks. Does nothing once they are numbered.
-  func numberOldMeals() throws {
+  /// Migrate named meals while populating the cache so each food is fetched only once.
+  private func loadFoodsAndNumberOldMeals() throws {
     let named = ["breakfast", "lunch", "dinner", "snacks"]
     for record in try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { named.contains($0.meal) })) {
       record.meal = (Meal(key: record.meal, at: record.loggedAt) ?? Meal(1)).key
     }
-    for record in try context.fetch(FetchDescriptor<FoodRecord>())
-    where record.mealCounts.keys.contains(where: named.contains) {
-      var counts: [String: Int] = [:]
-      for (key, count) in record.mealCounts {
-        counts[(Meal(key: key, at: record.lastUsed) ?? Meal(1)).key, default: 0] += count
+    let records = try context.fetch(FetchDescriptor<FoodRecord>())
+    foods.reserveCapacity(records.count)
+    for record in records {
+      let counts = record.mealCounts
+      if counts.keys.contains(where: named.contains) {
+        var numbered: [String: Int] = [:]
+        for (key, count) in counts {
+          numbered[(Meal(key: key, at: record.lastUsed) ?? Meal(1)).key, default: 0] += count
+        }
+        record.mealCounts = numbered
+        cache(record, mealCounts: numbered)
+      } else {
+        cache(record, mealCounts: counts)
       }
-      record.mealCounts = counts
     }
     if context.hasChanges { try context.save() }
   }
@@ -353,7 +359,7 @@ public struct KnownFood: Sendable, Identifiable {
     record.mealCounts[entry.meal.key, default: 0] += 1
     cache(record)
   }
-  private func cache(_ record: FoodRecord) {
+  private func cache(_ record: FoodRecord, mealCounts: [String: Int]? = nil) {
     guard let food = try? JSONDecoder().decode(Food.self, from: record.payload) else { return }
     let last = record.lastPortion.flatMap { try? JSONDecoder().decode(Portion.self, from: $0) }
     // An edited food can lose the serving that was used last. Fall back instead of logging a stale scale.
@@ -362,7 +368,7 @@ public struct KnownFood: Sendable, Identifiable {
     if !searchWords.isEmpty { searchWords[food.id] = nil }
     foods[food.id] = KnownFood(
       food: food, portion: portion, isCustom: record.isCustom, isFavorite: record.isFavorite,
-      useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: record.mealCounts)
+      useCount: record.useCount, lastUsed: record.lastUsed, mealCounts: mealCounts ?? record.mealCounts)
   }
   private func loadDishes() throws {
     dishes = try context.fetch(FetchDescriptor<DishRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
