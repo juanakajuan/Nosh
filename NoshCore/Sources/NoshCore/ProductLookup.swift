@@ -14,7 +14,7 @@ public struct ProductLookup: Sendable {
     self.session = session
   }
 
-  /// nil = no database has it. Throws only when no database could be reached.
+  /// nil when not found. Throws if Open Food Facts fails and no USDA match is found.
   public func product(barcode: String) async throws -> Food? {
     let digits = barcode.filter(\.isNumber)
     guard !digits.isEmpty else { return nil }
@@ -39,6 +39,8 @@ public struct ProductLookup: Sendable {
           food.barcode.map { !Barcode.variants($0).isDisjoint(with: variants) } ?? false
         }
         if let match { return match }
+      } catch is CancellationError {
+        throw CancellationError()
       } catch { continue }
     }
     // Open Food Facts is the larger barcode database. Without its answer, "not found" would be a guess.
@@ -315,13 +317,23 @@ public struct ProductLookup: Sendable {
       cholesterol: nonNegative(byID[1253]),
       potassium: nonNegative(byID[1092]))
 
-    let servingGrams = positive(item.servingSize)
+    let servingGrams = usdaServingGrams(size: item.servingSize, unit: item.servingSizeUnit)
     let household = item.householdServingFullText?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     let barcode = item.gtinUpc?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
 
     return Food(
       id: "fdc:\(item.fdcId)", source: .openFoodFacts, name: name, brand: brand,
       barcode: barcode, base: base, servings: makeServings(grams: servingGrams, householdText: household))
+  }
+
+  private static func usdaServingGrams(size: Double?, unit: String?) -> Double? {
+    guard let size = positive(size) else { return nil }
+    switch unit?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case nil, "", "g", "grm", "gram", "grams", "ml", "mlt": return size
+    case "oz", "oz.", "ounce", "ounces": return size * 28.3495
+    case "lb", "lbs", "pound", "pounds": return size * 453.592
+    default: return nil
+    }
   }
 
   private static func makeServings(grams: Double?, householdText: String?) -> [Serving] {
@@ -352,16 +364,19 @@ public struct ProductLookup: Sendable {
   }
 
   private static func formatGrams(_ grams: Double) -> String {
-    grams.rounded() == grams ? String(Int(grams)) : String(format: "%.1f", grams)
+    if grams.isFinite, grams.rounded() == grams, abs(grams) < Double(Int.max) {
+      return String(Int(grams))
+    }
+    return String(format: "%.1f", grams)
   }
 
   static func parseServingGrams(_ text: String?) -> Double? {
     guard let text else { return nil }
     if let match = text.firstMatch(of: /\((\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
-      return Double(match.1.replacing(",", with: "."))
+      return positive(Double(match.1.replacing(",", with: ".")))
     }
     if let match = text.firstMatch(of: /(\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
-      return Double(match.1.replacing(",", with: "."))
+      return positive(Double(match.1.replacing(",", with: ".")))
     }
     return nil
   }
@@ -591,6 +606,7 @@ private struct USDAFood: Decodable {
   let brandOwner: String?
   let gtinUpc: String?
   let servingSize: Double?
+  let servingSizeUnit: String?
   let householdServingFullText: String?
   let foodNutrients: [USDANutrient]?
 }

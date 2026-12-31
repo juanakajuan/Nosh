@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SQLite3
 
 public struct Restaurant: Hashable, Sendable, Identifiable {
@@ -23,6 +24,8 @@ public actor Catalog {
   public nonisolated let restaurants: [Restaurant]
   private let restaurantKeys: [String: Restaurant]
 
+  private static let logger = Logger(subsystem: "app.nosh.ios", category: "Catalog")
+
   public enum Failure: Error { case cannotOpen(String) }
 
   public init(url: URL) throws {
@@ -30,12 +33,20 @@ public actor Catalog {
     let uri = "file:\(url.path(percentEncoded: true))?immutable=1"
     guard sqlite3_open_v2(uri, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
       let handle
-    else { throw Failure.cannotOpen(url.path) }
-    db = handle
-    var list: [Restaurant] = []
-    try Self.query(handle, "SELECT name, item_count FROM restaurant ORDER BY name COLLATE NOCASE", []) { row in
-      list.append(Restaurant(name: Self.text(row, 0) ?? "", itemCount: Int(sqlite3_column_int(row, 1))))
+    else {
+      if let handle { sqlite3_close_v2(handle) }
+      throw Failure.cannotOpen(url.path)
     }
+    var list: [Restaurant] = []
+    do {
+      try Self.query(handle, "SELECT name, item_count FROM restaurant ORDER BY name COLLATE NOCASE", []) { row in
+        list.append(Restaurant(name: Self.text(row, 0) ?? "", itemCount: Int(sqlite3_column_int(row, 1))))
+      }
+    } catch {
+      sqlite3_close_v2(handle)
+      throw error
+    }
+    db = handle
     restaurants = list
     var keys: [String: Restaurant] = [:]
     for r in list { keys[SearchText.words(r.name).joined()] = r }
@@ -111,11 +122,15 @@ public actor Catalog {
       WHERE food_fts MATCH ? \(filter) ORDER BY bm25(food_fts) - 6 * f.rank LIMIT 150
       """
     var out: [(Food, Double)] = []
-    try? Self.query(db, sql, [terms] + (brand.map { [$0] } ?? [])) { row in
-      guard let food = Self.food(row) else { return }
-      // An item a chain names after itself is its standard one, so "sandwich" means that and not the spicy one.
-      let flagship = food.brand != nil && food.name.count < (Self.text(row, 2)?.count ?? 0)
-      out.append((food, sqlite3_column_double(row, 16) + (flagship ? 0.1 : 0)))
+    do {
+      try Self.query(db, sql, [terms] + (brand.map { [$0] } ?? [])) { row in
+        guard let food = Self.food(row) else { return }
+        // An item a chain names after itself is its standard one, so "sandwich" means that and not the spicy one.
+        let flagship = food.brand != nil && food.name.count < (Self.text(row, 2)?.count ?? 0)
+        out.append((food, sqlite3_column_double(row, 16) + (flagship ? 0.1 : 0)))
+      }
+    } catch {
+      Self.logger.error("Catalog search query failed: \(error)")
     }
     return out
   }
@@ -151,7 +166,11 @@ public actor Catalog {
 
   private func foods(_ sql: String, _ values: [String]) -> [Food] {
     var out: [Food] = []
-    try? Self.query(db, sql, values) { row in Self.food(row).map { out.append($0) } }
+    do {
+      try Self.query(db, sql, values) { row in Self.food(row).map { out.append($0) } }
+    } catch {
+      Self.logger.error("Catalog foods query failed: \(error)")
+    }
     return out
   }
 
@@ -163,7 +182,16 @@ public actor Catalog {
     defer { sqlite3_finalize(statement) }
     let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     for (i, value) in values.enumerated() { sqlite3_bind_text(statement, Int32(i + 1), value, -1, transient) }
-    while sqlite3_step(statement) == SQLITE_ROW { row(statement) }
+    while true {
+      let step = sqlite3_step(statement)
+      if step == SQLITE_ROW {
+        row(statement)
+      } else if step == SQLITE_DONE {
+        break
+      } else {
+        throw Failure.cannotOpen(String(cString: sqlite3_errmsg(db)))
+      }
+    }
   }
   private static func text(_ row: OpaquePointer, _ i: Int32) -> String? {
     sqlite3_column_text(row, i).map { String(cString: $0) }
@@ -201,9 +229,10 @@ public actor Catalog {
 
 extension Catalog {
   public struct Suggestion: Sendable, Identifiable, Hashable {
+    public let index: Int
     public let part: PhrasePart
     public let line: FoodLine
-    public var id: String { part.query + line.food.id }
+    public var id: String { "\(index):\(part.query):\(line.food.id)" }
   }
 
   /// Turns "chick-fil-a sandwich, fries and a coke" into one best food per item. A chain named once
@@ -228,13 +257,15 @@ extension Catalog {
         if rest.isEmpty { continue }
         query = rest
       }
-      let weighed = part.unit.map { ["g", "oz", "lb", "cup"].contains($0) } ?? false
+      let weighed = part.unit.map { ["g", "oz", "lb"].contains($0) } ?? false
       func usable(_ foods: [Food]) -> Food? {
         weighed ? foods.first { $0.servings.contains { $0.grams != nil } } : foods.first
       }
       let own = chain.flatMap { usable(match(query, brand: $0.name, limit: 20, loose: false)) }
       let best = own ?? usable(match(query, brand: nil, limit: 40))
-      if let best { out.append(Suggestion(part: part, line: FoodLine(food: best, portion: best.portion(for: part)))) }
+      if let best {
+        out.append(Suggestion(index: out.count, part: part, line: FoodLine(food: best, portion: best.portion(for: part))))
+      }
     }
     return out
   }

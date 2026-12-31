@@ -28,6 +28,7 @@ public enum Barcode {
   /// UPC-A, EAN-13 and GTIN-14 write the same product with different leading zeros.
   public static func variants(_ code: String) -> Set<String> {
     let digits = code.filter(\.isNumber)
+    guard !digits.isEmpty else { return [] }
     let core = String(digits.drop { $0 == "0" })
     return Set([digits] + [8, 12, 13, 14].filter { $0 >= core.count }.map {
       String(repeating: "0", count: $0 - core.count) + core
@@ -79,8 +80,9 @@ public enum Phrase {
     var quantity: Double?
     var unit: String?
     if let first = words.first?.lowercased() {
-      if let match = first.wholeMatch(of: /(\d+(?:\.\d+)?)([a-z]+)/), let u = units[String(match.2)] {
-        quantity = Double(match.1)
+      if let match = first.wholeMatch(of: /(\d+(?:\.\d+)?)([a-z]+)/),
+         let n = number(String(match.1)), let u = units[String(match.2)] {
+        quantity = n
         unit = u
         words.removeFirst()
       } else if let n = number(first), words.count > 1 {
@@ -103,8 +105,11 @@ public enum Phrase {
 
   private static func number(_ text: String) -> Double? {
     if let n = numbers[text] ?? Double(text) { return n.isFinite && n > 0 && n <= 5000 ? n : nil }
+    guard text.filter({ $0 == "/" }).count == 1 else { return nil }
     let bits = text.split(separator: "/").compactMap { Double($0) }
-    return bits.count == 2 && bits[1] != 0 && text.filter({ $0 == "/" }).count == 1 ? bits[0] / bits[1] : nil
+    guard bits.count == 2, bits[0] > 0, bits[1] > 0 else { return nil }
+    let value = bits[0] / bits[1]
+    return value.isFinite && value > 0 && value <= 5000 ? value : nil
   }
 }
 
@@ -120,8 +125,8 @@ extension Food {
         serving: Serving(label: "1 \(unit)", scale: known.scale / weight * grams, grams: grams), quantity: quantity)
     }
     let match = servings.first { SearchText.words($0.label).contains { $0.hasPrefix(unit) } }
-      ?? (unit == "tablespoon" ? servings.first { $0.label.contains("tbsp") } : nil)
-      ?? (unit == "teaspoon" ? servings.first { $0.label.contains("tsp") } : nil)
+      ?? (unit == "tablespoon" ? servings.first { $0.label.localizedCaseInsensitiveContains("tbsp") } : nil)
+      ?? (unit == "teaspoon" ? servings.first { $0.label.localizedCaseInsensitiveContains("tsp") } : nil)
     return Portion(serving: match ?? servings[0], quantity: quantity)
   }
 }

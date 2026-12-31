@@ -52,9 +52,11 @@ public enum LabelParser {
       }
     }
 
-    if result.servingLabel == nil, cleaned.contains(where: { $0.contains(/per\s*100\s*(?:g|ml)\b/.ignoresCase()) }) {
+    if result.servingLabel == nil,
+       let per100Index = cleaned.firstIndex(where: { $0.contains(/per\s*100\s*(?:g|ml)\b/.ignoresCase()) }) {
       result.servingLabel = "100 g"
       result.servingGrams = 100
+      usedValueLines.insert(per100Index)
     }
 
     for (i, line) in cleaned.enumerated() {
@@ -111,27 +113,27 @@ public enum LabelParser {
 
   private struct FieldMatch {
     let field: Field
-    let labelPattern: Regex<AnyRegexOutput>
+    let labelPattern: Regex<Substring>
     let isSalt: Bool
   }
 
   private static func matchField(_ lower: String) -> FieldMatch? {
-    let patterns: [(Field, String, Bool)] = [
-      (.calories, #"^calories\b"#, false),
-      (.calories, #"^energy\b"#, false),
-      (.saturatedFat, #"^(?:of\s+which\s+)?sat(?:urated|\.)?\s*(?:fat|saturates)\b|^of\s+which\s+saturates\b|^saturates\b"#, false),
-      (.fat, #"^(?:total\s+)?fat\b"#, false),
-      (.cholesterol, #"^cholesterol\b"#, false),
-      (.sodium, #"^sodium\b"#, false),
-      (.sodium, #"^salt\b"#, true),
-      (.fiber, #"^(?:dietary\s+)?fib(?:er|re)\b"#, false),
-      (.sugar, #"^(?:total\s+)?sugars?\b|^of\s+which\s+sugars?\b"#, false),
-      (.carbs, #"^(?:total\s+)?carbohydrates?\b|^carbs?\b"#, false),
-      (.protein, #"^proteins?\b"#, false),
-      (.potassium, #"^potassium\b"#, false),
+    let patterns: [(Field, Regex<Substring>, Bool)] = [
+      (.calories, /^calories\b/.ignoresCase(), false),
+      (.calories, /^energy\b/.ignoresCase(), false),
+      (.saturatedFat, /^(?:of\s+which\s+)?sat(?:urated|\.)?\s*(?:fat|saturates)\b|^of\s+which\s+saturates\b|^saturates\b/.ignoresCase(), false),
+      (.fat, /^(?:total\s+)?fat\b/.ignoresCase(), false),
+      (.cholesterol, /^cholesterol\b/.ignoresCase(), false),
+      (.sodium, /^sodium\b/.ignoresCase(), false),
+      (.sodium, /^salt\b/.ignoresCase(), true),
+      (.fiber, /^(?:dietary\s+)?fib(?:er|re)\b/.ignoresCase(), false),
+      (.sugar, /^(?:total\s+)?sugars?\b|^of\s+which\s+sugars?\b/.ignoresCase(), false),
+      (.carbs, /^(?:total\s+)?carbohydrates?\b|^carbs?\b/.ignoresCase(), false),
+      (.protein, /^proteins?\b/.ignoresCase(), false),
+      (.potassium, /^potassium\b/.ignoresCase(), false),
     ]
-    for (field, raw, isSalt) in patterns {
-      if let regex = try? Regex(raw).ignoresCase(), lower.contains(regex) {
+    for (field, regex, isSalt) in patterns {
+      if lower.contains(regex) {
         return FieldMatch(field: field, labelPattern: regex, isSalt: isSalt)
       }
     }
@@ -152,7 +154,7 @@ public enum LabelParser {
          let v = parseNumber(String(kcalMatch.1)), v >= 0 {
         return v
       }
-      if text.contains(/\bkj\b/.ignoresCase()) && !text.contains(/\bkcal\b/.ignoresCase()) {
+      if text.contains(/(?:\b|\d)kj\b/.ignoresCase()) && !text.contains(/(?:\b|\d)kcal\b/.ignoresCase()) {
         if let kjMatch = text.firstMatch(of: /(\d+(?:[.,]\d+)?)\s*kj\b/.ignoresCase()),
            let kj = parseNumber(String(kjMatch.1)), kj >= 0 {
           return (kj / 4.184).rounded()

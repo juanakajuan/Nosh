@@ -246,6 +246,17 @@ private let cheeriosUSDAJSON = """
     #expect(food.base.sodium == 487)
     #expect(food.base.potassium == 641)
     #expect(food.servings.map(\.label) == ["3/4 cup (20g)", "100 g", "1 g"])
+    #expect(food.servings[0].grams == 20)
+    #expect(abs(food.servings[0].scale - 0.2) < 0.001)
+  }
+
+  @Test func convertsUSDANonGramServingUnits() throws {
+    let json = """
+    {"foods":[{"fdcId":999,"description":"Almonds","servingSize":1,"servingSizeUnit":"OZ","householdServingFullText":"1 oz","foodNutrients":[{"nutrientId":1008,"value":579},{"nutrientId":1003,"value":21}]}]}
+    """
+    let food = try #require(try ProductLookup.usdaFoods(Data(json.utf8)).first)
+    #expect(abs((food.servings[0].grams ?? 0) - 28.3495) < 0.01)
+    #expect(abs(food.servings[0].scale - 0.283495) < 0.001)
   }
 }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import SwiftData
 
 @Model final class EntryRecord {
@@ -53,7 +54,17 @@ import SwiftData
   }
 }
 
-private func encode(_ value: some Encodable) -> Data { try! JSONEncoder().encode(value) }
+private let storeLogger = Logger(subsystem: "app.nosh.ios", category: "Store")
+
+private func encode(_ value: some Encodable) -> Data {
+  do {
+    return try JSONEncoder().encode(value)
+  } catch {
+    storeLogger.error("Encode failed: \(error)")
+    assertionFailure("Encode failed: \(error)")
+    return Data()
+  }
+}
 
 /// What the app remembers about a food, as a value.
 public struct KnownFood: Sendable, Identifiable {
@@ -112,22 +123,31 @@ public struct KnownFood: Sendable, Identifiable {
     _ = revision
     if let hit = dayCache[day.key] { return hit }
     let key = day.key
-    let records = (try? context.fetch(
-      FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.dayKey == key }, sortBy: [SortDescriptor(\.loggedAt)])))
-    let result = DayLog(day: day, entries: (records ?? []).compactMap(\.value))
-    dayCache[key] = result
-    return result
+    do {
+      let records = try context.fetch(
+        FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.dayKey == key }, sortBy: [SortDescriptor(\.loggedAt)]))
+      let result = DayLog(day: day, entries: records.compactMap(\.value))
+      dayCache[key] = result
+      return result
+    } catch {
+      storeLogger.error("Failed to fetch day \(key): \(error)")
+      return DayLog(day: day, entries: [])
+    }
   }
 
   public func logs(_ days: [Day]) -> [DayLog] {
     _ = revision
     if let first = days.min(), let last = days.max(), days.contains(where: { dayCache[$0.key] == nil }) {
       let (low, high) = (first.key, last.key)
-      let records = (try? context.fetch(
-        FetchDescriptor<EntryRecord>(
-          predicate: #Predicate { $0.dayKey >= low && $0.dayKey <= high }, sortBy: [SortDescriptor(\.loggedAt)]))) ?? []
-      let grouped = Dictionary(grouping: records.compactMap(\.value), by: \.day.key)
-      for day in days { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
+      do {
+        let records = try context.fetch(
+          FetchDescriptor<EntryRecord>(
+            predicate: #Predicate { $0.dayKey >= low && $0.dayKey <= high }, sortBy: [SortDescriptor(\.loggedAt)]))
+        let grouped = Dictionary(grouping: records.compactMap(\.value), by: \.day.key)
+        for day in days { dayCache[day.key] = DayLog(day: day, entries: grouped[day.key] ?? []) }
+      } catch {
+        storeLogger.error("Failed to fetch days \(low)...\(high): \(error)")
+      }
     }
     return days.map { log($0) }
   }
@@ -250,40 +270,62 @@ public struct KnownFood: Sendable, Identifiable {
 
   public func save(_ dish: Dish) {
     let id = dish.id
-    if let record = try? context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).first {
-      record.payload = encode(dish)
-      record.updatedAt = Date()
-    } else {
-      context.insert(DishRecord(dish))
+    do {
+      if let record = try context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).first {
+        record.payload = encode(dish)
+        record.updatedAt = Date()
+      } else {
+        context.insert(DishRecord(dish))
+      }
+      save()
+      try loadDishes()
+    } catch {
+      storeLogger.error("Failed to save dish \(id): \(error)")
     }
-    save()
-    try? loadDishes()
   }
 
   public func delete(_ dish: Dish) {
     let id = dish.id
-    try? context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).forEach(context.delete)
-    save()
-    try? loadDishes()
+    do {
+      try context.fetch(FetchDescriptor<DishRecord>(predicate: #Predicate { $0.id == id })).forEach(context.delete)
+      save()
+      try loadDishes()
+    } catch {
+      storeLogger.error("Failed to delete dish \(id): \(error)")
+    }
   }
 
   public func eraseEverything() {
-    try? context.fetch(FetchDescriptor<EntryRecord>()).forEach(context.delete)
-    try? context.fetch(FetchDescriptor<FoodRecord>()).forEach(context.delete)
-    try? context.fetch(FetchDescriptor<DishRecord>()).forEach(context.delete)
-    foods = [:]
-    dishes = []
-    dayCache = [:]
-    commit([])
+    do {
+      try context.fetch(FetchDescriptor<EntryRecord>()).forEach(context.delete)
+      try context.fetch(FetchDescriptor<FoodRecord>()).forEach(context.delete)
+      try context.fetch(FetchDescriptor<DishRecord>()).forEach(context.delete)
+      foods = [:]
+      dishes = []
+      dayCache = [:]
+      commit([])
+    } catch {
+      storeLogger.error("Failed to erase store: \(error)")
+    }
   }
 
   // MARK: Private
 
   private func record(_ id: UUID) -> EntryRecord? {
-    try? context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.id == id })).first
+    do {
+      return try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.id == id })).first
+    } catch {
+      storeLogger.error("Failed to fetch entry \(id): \(error)")
+      return nil
+    }
   }
   private func foodRecord(_ id: String) -> FoodRecord? {
-    try? context.fetch(FetchDescriptor<FoodRecord>(predicate: #Predicate { $0.foodID == id })).first
+    do {
+      return try context.fetch(FetchDescriptor<FoodRecord>(predicate: #Predicate { $0.foodID == id })).first
+    } catch {
+      storeLogger.error("Failed to fetch food \(id): \(error)")
+      return nil
+    }
   }
   private func upsert(_ food: Food) -> FoodRecord {
     if let record = foodRecord(food.id) {
@@ -324,6 +366,11 @@ public struct KnownFood: Sendable, Identifiable {
     onChange?()
   }
   private func save() {
-    do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
+    do {
+      try context.save()
+    } catch {
+      storeLogger.error("Save failed: \(error)")
+      assertionFailure("Save failed: \(error)")
+    }
   }
 }
