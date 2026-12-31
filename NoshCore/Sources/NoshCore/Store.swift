@@ -199,13 +199,30 @@ public struct KnownFood: Sendable, Identifiable {
 
   /// Foods most likely wanted for this meal: what is eaten at it often, weighted toward the last few weeks.
   public func suggestions(for meal: Meal, now: Date = Date(), limit: Int = 12) -> [KnownFood] {
+    guard limit > 0 else { return [] }
+    let mealKey = meal.key
     func score(_ k: KnownFood) -> Double {
       let days = max(0, now.timeIntervalSince(k.lastUsed) / 86_400)
-      let habit = Double(k.mealCounts[meal.key] ?? 0) * 3 + Double(k.useCount)
+      let habit = Double(k.mealCounts[mealKey] ?? 0) * 3 + Double(k.useCount)
       return log2(1 + habit) * exp(-days / 21) + (k.isFavorite ? 0.5 : 0)
     }
-    return Array(foods.values.filter { $0.useCount > 0 }.map { ($0, score($0)) }
-      .sorted { ($0.1, $0.0.id) > ($1.1, $1.0.id) }.prefix(limit).map(\.0))
+    let foods = self.foods
+    let batchSize = 2 * min(limit, foods.count)
+    var best: [(Double, String)] = []
+    var cutoff: (Double, String)?
+    for food in foods.values where food.useCount > 0 {
+      let rank = (score(food), food.id)
+      if let cutoff, rank <= cutoff { continue }
+      best.append(rank)
+      // Keep the best half. Later candidates must beat at least its last entry.
+      if best.count == batchSize {
+        best.sort(by: >)
+        best.removeLast(limit)
+        cutoff = best.last
+      }
+    }
+    best.sort(by: >)
+    return best.prefix(limit).compactMap { foods[$0.1] }
   }
 
   /// Foods the person has saved or logged whose name or brand holds every word.
