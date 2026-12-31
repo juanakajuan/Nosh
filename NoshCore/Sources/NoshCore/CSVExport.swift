@@ -11,14 +11,11 @@ public enum CSVExport {
   }
 
   static func write(_ entries: some Sequence<Entry>, to url: URL) throws {
-    let temporary = url.deletingLastPathComponent().appending(path: UUID().uuidString)
-    try Data().write(to: temporary, options: .withoutOverwriting)
-    defer { try? FileManager.default.removeItem(at: temporary) }
-
-    let file = try FileHandle(forWritingTo: temporary)
+    let file = try FileHandle(forWritingTo: url)
     do {
       var buffer = Data()
       try render(entries) { row in
+        try Task.checkCancellation()
         buffer.append(contentsOf: row.utf8)
         if buffer.count >= 64 * 1024 {
           try file.write(contentsOf: buffer)
@@ -31,10 +28,6 @@ public enum CSVExport {
       throw error
     }
     try file.close()
-    // Publish only the complete file, replacing any previous export atomically.
-    guard rename(temporary.path, url.path) == 0 else {
-      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
   }
 
   private static func render(_ entries: some Sequence<Entry>, emit: (String) throws -> Void) rethrows {

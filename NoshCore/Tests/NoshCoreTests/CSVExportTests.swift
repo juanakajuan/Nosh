@@ -60,7 +60,7 @@ import Testing
     #expect(csv.components(separatedBy: "\r\n").count == 2)
   }
 
-  @MainActor @Test func streamsTiesAcrossBatchesAndReplacesExportAfterErase() throws {
+  @MainActor @Test func streamsTiesAcrossBatchesAndReplacesExportAfterErase() async throws {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -83,23 +83,40 @@ import Testing
     }
 
     let store = try Store(url: database)
-    try store.exportCSV(to: csv)
+    try await store.exportCSV(to: csv)
     let expected = CSVExport.text(store.allEntries)
     #expect(expected.components(separatedBy: "\r\n").count == 1_101)
     #expect(try Data(contentsOf: csv) == Data(expected.utf8))
 
     store.eraseEverything()
-    try store.exportCSV(to: csv)
+    try await store.exportCSV(to: csv)
     #expect(try Data(contentsOf: csv) == Data(CSVExport.text([]).utf8))
   }
 
-  @Test func failedPublishCleansUpTemporaryFile() throws {
+  @MainActor @Test func eraseDuringExportPreventsPublication() async throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try Store(inMemory: true)
+    let csv = directory.appending(path: "diary.csv")
+    let food = Food(id: "1", source: .custom, name: "Oats", base: .zero, servings: [])
+    store.add([FoodLine(food: food)], to: Meal(1), on: .today)
+
+    // Start on the main actor and erase as soon as the export yields it.
+    let export = Task.immediate { @MainActor in try await store.exportCSV(to: csv) }
+    store.eraseEverything()
+    await #expect(throws: CancellationError.self) { try await export.value }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+  }
+
+  @MainActor @Test func failedPublishCleansUpTemporaryFile() async throws {
+    let store = try Store(inMemory: true)
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let destination = directory.appending(path: "existing")
     try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
 
-    #expect(throws: POSIXError.self) { try CSVExport.write([], to: destination) }
+    await #expect(throws: POSIXError.self) { try await store.exportCSV(to: destination) }
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["existing"])
   }
 }

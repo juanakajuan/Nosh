@@ -134,15 +134,32 @@ public struct KnownFood: Sendable, Identifiable {
     return days.map { log($0) }
   }
 
-  private var diaryFetch: FetchDescriptor<EntryRecord> {
+  private nonisolated static var diaryFetch: FetchDescriptor<EntryRecord> {
     FetchDescriptor(sortBy: [SortDescriptor(\.dayKey), SortDescriptor(\.loggedAt)])
   }
 
   public var allEntries: [Entry] {
-    ((try? context.fetch(diaryFetch)) ?? []).compactMap(\.value)
+    ((try? context.fetch(Self.diaryFetch)) ?? []).compactMap(\.value)
   }
 
-  public func exportCSV(to url: URL) throws {
+  public func exportCSV(to url: URL) async throws {
+    let startingRevision = revision
+    let temporary = url.deletingLastPathComponent().appending(path: UUID().uuidString)
+    try Data().write(to: temporary, options: .withoutOverwriting)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+
+    try await Self.writeDiary(from: context.container, to: temporary)
+    try Task.checkCancellation()
+    // Serialize publication with edits so an erase cannot leave a stale export.
+    guard revision == startingRevision else { throw CancellationError() }
+    guard rename(temporary.path, url.path) == 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+  }
+
+  @concurrent private static func writeDiary(from container: ModelContainer, to url: URL) async throws {
+    try Task.checkCancellation()
+    let context = ModelContext(container)
     // Keep a single ordered fetch so equal timestamps can span batches.
     var fetch = diaryFetch
     fetch.includePendingChanges = false
