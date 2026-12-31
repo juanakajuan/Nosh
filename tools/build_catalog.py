@@ -804,18 +804,17 @@ def chain_prefixes_for(brands: set[str]) -> list[str]:
     if "arby s" in prefix_set or "arbys" in prefix_set:
         prefix_set.add("arby s")
         prefix_set.add("arbys")
-    if "applebee s" in prefix_set:
-        prefix_set.add("applebee s")
-    if "chili s" in prefix_set:
-        prefix_set.add("chili s")
-    if "denny s" in prefix_set:
-        prefix_set.add("denny s")
-    if "papa john s" in prefix_set:
-        prefix_set.add("papa john s")
-    if "carl s jr" in prefix_set:
-        prefix_set.add("carl s jr")
-    if "hardee s" in prefix_set:
-        prefix_set.add("hardee s")
+    for spaced, compact in (
+        ("applebee s", "applebees"),
+        ("chili s", "chilis"),
+        ("denny s", "dennys"),
+        ("papa john s", "papa johns"),
+        ("carl s jr", "carls jr"),
+        ("hardee s", "hardees"),
+    ):
+        if spaced in prefix_set or compact in prefix_set:
+            prefix_set.add(spaced)
+            prefix_set.add(compact)
     return sorted(prefix_set, key=len, reverse=True)
 
 

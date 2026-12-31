@@ -37,6 +37,8 @@ targets:
       path: Nosh/Info.plist
       properties:
         CFBundleDisplayName: Nosh
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen:
           UIColorName: Canvas
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -66,6 +68,8 @@ targets:
       path: NoshWidget/Info.plist
       properties:
         CFBundleDisplayName: Nosh
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

@@ -83,10 +83,14 @@ deploy_ios() {
     || fail "Could not install. Check that the iPhone is unlocked and on the same network or cable."
 
   echo "4/4 Opening..."
-  if xcrun devicectl device process launch --timeout 30 --terminate-existing --device "$device" "$bundle_id" >/dev/null 2>&1; then
+  local launch_err
+  if launch_err=$(xcrun devicectl device process launch --timeout 30 --terminate-existing --device "$device" "$bundle_id" 2>&1 >/dev/null); then
     echo "Done. Nosh is updated and open on your iPhone."
-  else
+  elif [[ "$launch_err" == *"Locked"* || "$launch_err" == *"locked"* ]]; then
     echo "Done. Nosh is updated. Unlock your iPhone to open it."
+  else
+    printf '%s\n' "$launch_err" >&2
+    fail "Nosh is updated, but failed to launch."
   fi
 }
 
