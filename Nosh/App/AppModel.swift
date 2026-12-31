@@ -80,6 +80,13 @@ struct LogRequest: Identifiable {
     request = LogRequest(meal: meal ?? store.log(day).nextMeal(usual: mealsPerDay), day: day, start: start)
   }
 
+  func quickAdd(_ lines: [FoodLine], to meal: Meal, on day: Day) {
+    guard !lines.isEmpty else { return }
+    let added = withAnimation(.snappy) { store.add(lines, to: meal, on: day) }
+    let description = added.count == 1 ? added[0].line.food.name : "\(added.count) foods"
+    offerUndo("Added \(description)") { [store] in store.delete(added) }
+  }
+
   func delete(_ entries: [Entry]) {
     guard !entries.isEmpty else { return }
     withAnimation(.snappy) { store.delete(entries) }

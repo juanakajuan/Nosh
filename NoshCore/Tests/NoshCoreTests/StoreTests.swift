@@ -21,6 +21,20 @@ private let egg = Food(
     #expect(store.suggestions(for: Meal(1)).map(\.id) == ["usda:1"])
   }
 
+  @Test func undoingACopyKeepsTheOriginalsAndEarlierCopies() {
+    let line = FoodLine(food: egg)
+    let yesterday = day.adding(-1)
+    let originals = store.add([line, line], to: Meal(1), on: yesterday)
+    let earlier = store.add([line], to: Meal(1), on: day)
+    let copied = store.add(originals.map(\.line), to: Meal(1), on: day)
+    #expect(store.log(day).entries.count == 3)
+
+    store.delete(copied)
+
+    #expect(store.log(day).entries.map(\.id) == earlier.map(\.id))
+    #expect(Set(store.log(yesterday).entries.map(\.id)) == Set(originals.map(\.id)))
+  }
+
   @Test func suggestionsBreakTiesAcrossBatchesAndDecayAtTheRequestedTime() {
     for i in 10...39 {
       var food = egg

@@ -167,3 +167,49 @@ private let badKeyBody = #"{"error":{"code":400,"message":"API key not valid. Pl
     await #expect(throws: CancellationError.self) { _ = try await task.value }
   }
 }
+
+struct MealEstimateDraftTests {
+  private let option = MealEstimate.Option(
+    assumption: "Extra rice", nutrients: Nutrients(calories: 550, protein: 20.5, carbs: 70, fat: 21))
+
+  @Test(arguments: ["en_US", "fr_FR", "ar_EG"])
+  func editsLeaveOriginalAvailableForCancel(locale: String) {
+    var draft = MealEstimateDraft(option, locale: Locale(identifier: locale))
+    #expect(draft.nutrients == option.nutrients)
+    draft.calories = "610"
+    draft.protein = "25,5"
+    draft.carbs = "80.25"
+    draft.fat = "0"
+    #expect(draft.nutrients == Nutrients(calories: 610, protein: 25.5, carbs: 80.25, fat: 0))
+    #expect(MealEstimateDraft(option).nutrients == Nutrients(calories: 550, protein: 20.5, carbs: 70, fat: 21))
+  }
+
+  @MainActor @Test func removingEditedPhotoKeepsOtherEntries() throws {
+    let store = try Store(inMemory: true)
+    let day = Day(key: 2026_12_30)
+    let original = Food.photo(name: "Rice", nutrients: option.nutrients)
+    store.add([FoodLine(food: original)], to: Meal(1), on: day)
+
+    var draft = MealEstimateDraft(option)
+    draft.calories = "320"
+    draft.carbs = "30"
+    let edited = Food.photo(name: "Rice", nutrients: try #require(draft.nutrients))
+    let added = store.add([FoodLine(food: edited)], to: Meal(1), on: day)
+    #expect(added.first?.nutrients == Nutrients(calories: 320, protein: 20.5, carbs: 30, fat: 21))
+    store.delete(added)
+    #expect(store.log(day).entries.map(\.line.food.id) == [original.id])
+    #expect(store.log(day).total == option.nutrients)
+  }
+
+  @Test(arguments: ["", "-1", "1.2.3", "NaN", "inf", "1e3", "20000"])
+  func invalidInputDisablesAdd(value: String) {
+    var draft = MealEstimateDraft(option)
+    draft.calories = value
+    #expect(draft.nutrients == nil)
+    draft.calories = "0"
+    #expect(draft.nutrients == nil)
+    draft.calories = "500"
+    draft.fat = value
+    #expect(draft.nutrients == nil)
+  }
+}

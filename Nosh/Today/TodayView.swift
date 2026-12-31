@@ -96,7 +96,7 @@ private struct MealSection: View {
       Menu {
         let yesterday = app.store.log(app.day.adding(-1)).entries(in: meal)
         Button("Copy from the day before", systemImage: "doc.on.doc") {
-          withAnimation(.snappy) { _ = app.store.add(yesterday.map(\.line), to: meal, on: app.day) }
+          app.quickAdd(yesterday.map(\.line), to: meal, on: app.day)
         }.disabled(yesterday.isEmpty)
         Button("Save for next time", systemImage: "bookmark") {
           savingMeal = Dish(kind: .meal, name: "", lines: entries.map(\.line))
@@ -129,7 +129,7 @@ private struct MealSection: View {
           Button("Delete", systemImage: "trash", role: .destructive) { app.delete([entry]) }
         }
         .swipeActions(edge: .leading) {
-          Button("Again", systemImage: "plus") { withAnimation(.snappy) { _ = app.store.add([entry.line], to: meal, on: app.day) } }
+          Button("Again", systemImage: "plus") { app.quickAdd([entry.line], to: meal, on: app.day) }
             .tint(.inkSecondary)
         }
         .contextMenu {
@@ -143,7 +143,7 @@ private struct MealSection: View {
             }
           }
           if app.day != .today {
-            Button("Copy to today", systemImage: "doc.on.doc") { app.store.add([entry.line], to: meal, on: .today) }
+            Button("Copy to today", systemImage: "doc.on.doc") { app.quickAdd([entry.line], to: meal, on: .today) }
           }
           Button("Delete", systemImage: "trash", role: .destructive) { app.delete([entry]) }
         }
