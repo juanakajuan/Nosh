@@ -208,10 +208,18 @@ public struct ProductLookup: Sendable {
 
     let base: Nutrients
     let servings: [Serving]
-    if !hasPer100g && hasPerServing && servingGrams == nil {
+    if !hasPer100g && hasPerServing {
       guard let found = offNutrients(n, suffix: .serving) else { return nil }
       base = found
-      servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
+      if let g = servingGrams {
+        let label = servingText ?? "\(formatGrams(g)) g"
+        servings = [
+          Serving(label: label, scale: 1, grams: g),
+          Serving(label: "1 g", scale: 1 / g, grams: 1),
+        ]
+      } else {
+        servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
+      }
     } else {
       guard let found = offNutrients(n, suffix: .per100g) else { return nil }
       base = found
@@ -464,6 +472,17 @@ private struct OFFProduct: Decodable {
     case servingSize = "serving_size"
     case servingQuantity = "serving_quantity"
     case nutriments
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    code = try? c.decode(String.self, forKey: .code)
+    productName = try? c.decode(String.self, forKey: .productName)
+    productNameEn = try? c.decode(String.self, forKey: .productNameEn)
+    brands = try? c.decode(FlexibleBrands.self, forKey: .brands)
+    servingSize = try? c.decode(String.self, forKey: .servingSize)
+    servingQuantity = try? c.decode(FlexibleDouble.self, forKey: .servingQuantity)
+    nutriments = try? c.decode(OFFNutriments.self, forKey: .nutriments)
   }
 }
 

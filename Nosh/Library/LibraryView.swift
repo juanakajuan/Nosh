@@ -96,7 +96,7 @@ struct DishEditor: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   @State var dish: Dish
-  @State private var picking = false
+  @State private var pickerSession: LogSession?
   @State private var adjusting: Int?
 
   var body: some View {
@@ -121,7 +121,9 @@ struct DishEditor: View {
           }
           .onDelete { dish.lines.remove(atOffsets: $0) }
           .onMove { dish.lines.move(fromOffsets: $0, toOffset: $1) }
-          Button("Add \(dish.kind == .meal ? "foods" : "ingredients")", systemImage: "plus") { picking = true }.fontWeight(.medium).frame(minHeight: 52).row(.hidden)
+          Button("Add \(dish.kind == .meal ? "foods" : "ingredients")", systemImage: "plus") {
+            pickerSession = LogSession(store: app.store, meal: Meal(1), day: .today, destination: .collect { dish.lines += $0 })
+          }.fontWeight(.medium).frame(minHeight: 52).row(.hidden)
         } header: { SectionLabel(dish.kind == .meal ? "Foods" : "Ingredients") }
       }
       .plainRows()
@@ -137,8 +139,8 @@ struct DishEditor: View {
           }.disabled(dish.name.trimmingCharacters(in: .whitespaces).isEmpty || dish.lines.isEmpty || dish.servings <= 0)
         }
       }
-      .sheet(isPresented: $picking) {
-        FoodPicker(session: LogSession(store: app.store, meal: Meal(1), day: .today, destination: .collect { dish.lines += $0 }))
+      .sheet(item: $pickerSession) { session in
+        FoodPicker(session: session)
       }
       .sheet(item: $adjusting) { index in PortionSheet(line: $dish.lines[index]) }
     }

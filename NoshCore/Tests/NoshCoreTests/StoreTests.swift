@@ -53,6 +53,13 @@ private let egg = Food(
     store.cacheScan(product)
     #expect(store.food(barcode: "016000275287")?.id == "off:1")
     #expect(store.food(barcode: "16000275280") == nil)
+
+    var usda = egg
+    usda.id = "fdc:1"
+    usda.barcode = "12345678905"
+    store.cacheScan(usda)
+    #expect(store.food(barcode: "012345678905")?.id == "fdc:1")
+    #expect(store.food(barcode: "0012345678905")?.id == "fdc:1")
   }
 
   @Test func streakSurvivesAnUnfinishedToday() {

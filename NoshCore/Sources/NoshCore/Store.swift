@@ -180,9 +180,13 @@ public struct KnownFood: Sendable, Identifiable {
   public func line(for food: Food) -> FoodLine { FoodLine(food: food, portion: foods[food.id]?.portion) }
 
   public func food(barcode: String) -> Food? {
+    guard !barcode.filter(\.isNumber).isEmpty else { return nil }
     let variants = Barcode.variants(barcode)
-    return foods.values.filter { $0.food.barcode.map(variants.contains) ?? false }
-      .max { ($0.isCustom ? 1 : 0, $0.lastUsed) < ($1.isCustom ? 1 : 0, $1.lastUsed) }?.food
+    return foods.values.filter {
+      guard let stored = $0.food.barcode, !stored.filter(\.isNumber).isEmpty else { return false }
+      return !Barcode.variants(stored).isDisjoint(with: variants)
+    }
+    .max { ($0.isCustom ? 1 : 0, $0.lastUsed) < ($1.isCustom ? 1 : 0, $1.lastUsed) }?.food
   }
 
   public var customFoods: [Food] {

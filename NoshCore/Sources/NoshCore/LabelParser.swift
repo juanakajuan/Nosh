@@ -245,7 +245,10 @@ public enum LabelParser {
   }
 
   private static func parseNumber(_ raw: String) -> Double? {
-    Double(raw.replacing(",", with: "."))
+    if raw.wholeMatch(of: /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/) != nil {
+      return Double(raw.replacing(",", with: ""))
+    }
+    return Double(raw.replacing(",", with: "."))
   }
 
   private static func assign(_ value: Double, to field: Field, in label: inout ParsedLabel) {

@@ -168,4 +168,17 @@ import Testing
     #expect(parsed.servingGrams == nil)
     #expect(!parsed.isUseful)
   }
+
+  @Test func usThousandsCommasAreNotDecimalPoints() {
+    let parsed = LabelParser.parse([
+      "Calories 1,200",
+      "Total Fat 25g",
+      "Sodium 1,450mg",
+      "Potassium 2,100mg",
+      "Protein 40g",
+    ])
+    #expect(parsed.nutrients.calories == 1200)
+    #expect(parsed.nutrients.sodium == 1450)
+    #expect(parsed.nutrients.potassium == 2100)
+  }
 }

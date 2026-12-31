@@ -30,6 +30,9 @@ targets:
         embed: true
     entitlements:
       path: Nosh/Nosh.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.nosh.ios
     info:
       path: Nosh/Info.plist
       properties:
@@ -56,6 +59,9 @@ targets:
       - package: NoshCore
     entitlements:
       path: NoshWidget/NoshWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.nosh.ios
     info:
       path: NoshWidget/Info.plist
       properties:

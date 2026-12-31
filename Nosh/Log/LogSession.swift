@@ -2,7 +2,7 @@ import NoshCore
 import SwiftUI
 
 /// One visit to the food picker. Adding is immediate, and tapping again takes it back.
-@Observable final class LogSession {
+@Observable final class LogSession: Identifiable {
   enum Destination {
     case diary
     /// Collects ingredients for a recipe or saved meal instead of logging them.
@@ -47,7 +47,10 @@ import SwiftUI
   }
 
   func finish() {
-    if case .collect(let done) = destination, !collected.isEmpty { done(collected.flatMap(\.lines)) }
+    guard case .collect(let done) = destination, !collected.isEmpty else { return }
+    let lines = collected.flatMap(\.lines)
+    collected.removeAll()
+    done(lines)
   }
 
   /// Now for today. For another day, a daytime hour that keeps meals in order.
