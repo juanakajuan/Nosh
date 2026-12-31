@@ -25,6 +25,11 @@ struct MealPhotoView: View {
   @State private var work: Task<Void, Never>?
   @State private var keyDraft = ""
   @State private var panelHeight: CGFloat?
+  private struct Selection {
+    let title: String
+    let option: MealEstimate.Option
+  }
+  @State private var editing: Selection?
   @State private var logged = false
 
   private var needsKey: Bool { app.geminiKey.isEmpty }
@@ -76,7 +81,12 @@ struct MealPhotoView: View {
         case .aiming: aiming
         case .estimating:
           HStack(spacing: 12) { ProgressView(); Text("Estimating") }.frame(maxWidth: .infinity, minHeight: 52)
-        case .choosing(let estimate): choices(estimate)
+        case .choosing(let estimate):
+          if let editing {
+            EstimateEditor(title: editing.title, option: editing.option, cancel: { self.editing = nil }, add: log)
+          } else {
+            choices(estimate)
+          }
         case .noFood:
           Text("No food in this photo").font(.headline)
           retakeButton
@@ -119,24 +129,31 @@ struct MealPhotoView: View {
 
   private func row(_ title: String, _ option: MealEstimate.Option) -> some View {
     let n = option.nutrients
-    return Button { log(option) } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        VStack(alignment: .leading, spacing: 3) {
-          Text(title).font(.item)
-          Text(option.assumption).font(.detail).foregroundStyle(Color.inkSecondary).lineLimit(2)
-          MacroLine(nutrients: n)
+    return HStack(spacing: 8) {
+      Button { log(n) } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.item)
+            Text(option.assumption).font(.detail).foregroundStyle(Color.inkSecondary).lineLimit(2)
+            MacroLine(nutrients: n)
+          }
+          Spacer(minLength: 8)
+          Text(n.calories.whole).font(.number)
         }
-        Spacer(minLength: 8)
-        Text(n.calories.whole).font(.number)
+        .padding(.vertical, 10).contentShape(.rect)
       }
-      .padding(.vertical, 10).contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityLabel(
+        "\(title) estimate, \(n.calories.whole) calories, with "
+          + Macro.allCases.map { "\($0.grams(in: n).whole) grams of \($0.name.lowercased())" }.formatted(.list(type: .and))
+          + ". \(option.assumption)")
+      .accessibilityHint("Logs it")
+      Button { editing = Selection(title: title, option: option) } label: {
+        Image(systemName: "pencil").frame(width: Metric.tap, height: Metric.tap)
+          .background(Color.raised, in: .circle)
+      }
+      .accessibilityLabel("Edit \(title) estimate")
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel(
-      "\(title) estimate, \(n.calories.whole) calories, with "
-        + Macro.allCases.map { "\($0.grams(in: n).whole) grams of \($0.name.lowercased())" }.formatted(.list(type: .and))
-        + ". \(option.assumption)")
-    .accessibilityHint("Logs it")
   }
 
   @ViewBuilder private func failure(_ error: MealEstimateError) -> some View {
@@ -225,11 +242,11 @@ struct MealPhotoView: View {
     phase = .aiming
   }
 
-  private func log(_ option: MealEstimate.Option) {
+  private func log(_ nutrients: Nutrients) {
     // A second tap while the screen is leaving must not log the meal twice.
     guard !logged else { return }
     logged = true
-    let food = Food.photo(name: name, nutrients: option.nutrients)
+    let food = Food.photo(name: name, nutrients: nutrients)
     let line = FoodLine(food: food)
     withAnimation(.snappy) { session.add([line], key: food.id) }
     if closesLog {
@@ -260,5 +277,50 @@ struct GeminiKeyField: View {
   @Binding var key: String
   var body: some View {
     SecureField("Gemini API key", text: $key).autocorrectionDisabled().textInputAutocapitalization(.never).font(.number)
+  }
+}
+
+private struct EstimateEditor: View {
+  let title: String
+  let assumption: String
+  let cancel: () -> Void
+  let add: (Nutrients) -> Void
+  @State private var draft: MealEstimateDraft
+
+  init(title: String, option: MealEstimate.Option, cancel: @escaping () -> Void, add: @escaping (Nutrients) -> Void) {
+    self.title = title
+    assumption = option.assumption
+    self.cancel = cancel
+    self.add = add
+    _draft = State(initialValue: MealEstimateDraft(option))
+  }
+
+  var body: some View {
+    HStack {
+      Text("\(title) estimate").font(.headline)
+      Spacer()
+      Button("Cancel", action: cancel).frame(minHeight: Metric.tap)
+    }
+    Text(assumption).font(.detail).foregroundStyle(Color.inkSecondary)
+    VStack(spacing: 0) {
+      field("Calories", "kcal", $draft.calories)
+      field("Protein", "g", $draft.protein)
+      field("Carbs", "g", $draft.carbs)
+      field("Fat", "g", $draft.fat)
+    }
+    Button("Add") {
+      if let nutrients = draft.nutrients { add(nutrients) }
+    }
+    .buttonStyle(PrimaryButton()).disabled(draft.nutrients == nil)
+  }
+
+  private func field(_ label: String, _ unit: String, _ value: Binding<String>) -> some View {
+    HStack {
+      Text(label)
+      TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+        .font(.number).accessibilityLabel("\(label), \(unit)")
+      Text(unit).font(.detail).foregroundStyle(Color.inkSecondary).frame(width: 32, alignment: .leading)
+    }
+    .frame(minHeight: Metric.tap)
   }
 }
