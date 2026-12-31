@@ -155,12 +155,8 @@ private struct PortionSheet: View {
   var body: some View {
     VStack(spacing: 16) {
       LineLabel(line: line)
-      QuantityField(value: $line.portion.quantity, step: line.portion.serving.grams == 1 ? 10 : 0.5)
-      Picker("Serving", selection: $line.portion.serving) {
-        ForEach(line.food.servings.contains(line.portion.serving) ? line.food.servings : [line.portion.serving] + line.food.servings, id: \.self) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.menu).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44).background(Color.raised, in: .rect(cornerRadius: Metric.radius))
-      Button("Done") { dismiss() }.buttonStyle(PrimaryButton())
+      PortionPicker(portion: $line.portion, servings: line.food.servings)
+      Button("Done") { dismiss() }.buttonStyle(PrimaryButton()).disabled(line.portion.quantity <= 0)
     }
     .padding(Metric.gutter).presentationDetents([.height(320)]).presentationBackground(Color.canvas)
   }

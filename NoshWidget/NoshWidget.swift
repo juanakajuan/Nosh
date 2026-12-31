@@ -39,9 +39,9 @@ private struct TodayEntry: TimelineEntry {
   let date: Date
   let snapshot: WidgetSnapshot
 
-  var remaining: Double { snapshot.goals.calories - snapshot.calories }
-  var isOver: Bool { remaining < 0 }
-  var absRemainingText: String { abs(remaining).formatted(.number.precision(.fractionLength(0))) }
+  var roundedRemaining: Int { Int((snapshot.goals.calories - snapshot.calories).rounded()) }
+  var isOver: Bool { roundedRemaining < 0 }
+  var absRemainingText: String { abs(roundedRemaining).formatted(.number) }
 }
 
 private struct TodayProvider: TimelineProvider {
@@ -97,27 +97,31 @@ private struct WidgetMacroBar: View {
         (.carbs, snapshot.carbs * Macro.carbs.caloriesPerGram),
         (.fat, snapshot.fat * Macro.fat.caloriesPerGram),
       ]
-      let sum = max(parts.map(\.1).reduce(0, +), 1)
+      let activeParts = parts.filter { $0.1 > 0 }
+      let sum = activeParts.map(\.1).reduce(0, +)
       let goal = max(snapshot.goals.calories, 1)
       let filled = geo.size.width * min(max(snapshot.calories, 0) / goal, 1)
       let gap: CGFloat = 1.5
-      let available = max(0, filled - gap * 2)
+      let available = max(0, filled - gap * CGFloat(max(activeParts.count - 1, 0)))
 
       ZStack(alignment: .leading) {
         Capsule().fill(Color.widgetTrack)
         if filled > 0 {
-          HStack(spacing: gap) {
-            ForEach(parts, id: \.0) { macro, calories in
-              let width = available * (calories / sum)
-              if width > 0 {
+          if sum > 0 {
+            HStack(spacing: gap) {
+              ForEach(activeParts, id: \.0) { macro, calories in
                 Rectangle()
                   .fill(macro.widgetTint)
-                  .frame(width: width)
+                  .frame(width: available * (calories / sum))
               }
             }
+            .frame(width: filled, alignment: .leading)
+            .clipShape(.capsule)
+          } else {
+            Capsule()
+              .fill(Color.widgetInk)
+              .frame(width: filled)
           }
-          .frame(width: filled, alignment: .leading)
-          .clipShape(.capsule)
         }
       }
     }
@@ -167,14 +171,12 @@ private struct TodayWidgetView: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
-        Link(destination: Self.logURL) {
-          Image(systemName: "plus")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Color.widgetCanvas)
-            .frame(width: 44, height: 44)
-            .background(Color.widgetInk, in: .circle)
-        }
-        .accessibilityLabel("Log food")
+        Image(systemName: "plus")
+          .font(.system(size: 18, weight: .semibold))
+          .foregroundStyle(Color.widgetCanvas)
+          .frame(width: 44, height: 44)
+          .background(Color.widgetInk, in: .circle)
+          .accessibilityHidden(true)
       }
       Spacer(minLength: 0)
       WidgetMacroBar(snapshot: entry.snapshot, height: 6)
