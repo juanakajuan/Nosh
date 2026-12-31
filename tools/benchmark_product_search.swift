@@ -23,9 +23,9 @@ private final class SearchStub: URLProtocol, @unchecked Sendable {
         return
       }
       let payload = usda
-        ? #"{"foods":[{"fdcId":1,"description":"Oat Milk","foodNutrients":[{"nutrientId":1008,"value":50}]}]}"#
+        ? #"{"foods":[{"fdcId":1,"description":"Slow USDA","foodNutrients":[{"nutrientId":1008,"value":50}]}]}"#
         : scenario == "empty-off" ? #"{"hits":[]}"#
-        : #"{"hits":[{"code":"12345","product_name":"Oat Milk","nutriments":{"energy-kcal_100g":55}}]}"#
+        : #"{"hits":[{"code":"12345","product_name":"Slow OFF","nutriments":{"energy-kcal_100g":55}}]}"#
       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
       self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       self.client?.urlProtocol(self, didLoad: Data(payload.utf8))
@@ -51,10 +51,13 @@ private final class SearchStub: URLProtocol, @unchecked Sendable {
         #if BASELINE
         let foods = try await lookup.search(scenario)
         #else
+        var selected: Food?
         let foods = try await lookup.search(scenario) { @MainActor partial in
           precondition(!partial.isEmpty && first == nil)
+          selected = partial.first
           first = elapsed()
         }
+        if let selected { precondition(foods.first == selected) }
         #endif
         let done = elapsed()
         precondition(!foods.isEmpty && scenario != "drop-both")

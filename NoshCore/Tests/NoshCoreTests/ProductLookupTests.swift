@@ -315,6 +315,32 @@ private let cheeriosUSDAJSON = """
     #expect(results.map(\.id) == [winner, "off:12345"])
   }
 
+  @Test @MainActor func progressiveSearchPreservesSelectionAndReservesSpace() async throws {
+    stubState.reset { request in
+      let off = """
+      {"hits":[
+        {"code":"12345","product_name":"Oats","nutriments":{"energy-kcal_100g":100}},
+        {"code":"12346","product_name":"Rice","nutriments":{"energy-kcal_100g":110}}
+      ]}
+      """
+      let json = request.url!.host == "search.openfoodfacts.org" ? off : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    for limit in [1, 2] {
+      var displayed: [Food] = []
+      let results = try await lookup.search("Cheerios", limit: limit) { @MainActor foods in
+        displayed = foods
+      }
+      #expect(displayed.count == 1)
+      #expect(results.count == limit)
+      #expect(results.starts(with: displayed))
+      if limit == 2 { #expect(Set(results.map(\.id)) == ["fdc:2517161", "off:12345"]) }
+    }
+    let ranked = try await lookup.search("Cheerios", limit: 1)
+    #expect(ranked.first?.id == "fdc:2517161")
+  }
+
   @Test func cancellationAfterPartialStopsFinalDelivery() async throws {
     stubState.reset { request in
       let json = request.url!.host == "search.openfoodfacts.org" ? chobaniSearchJSON : cheeriosUSDAJSON

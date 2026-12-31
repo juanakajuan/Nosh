@@ -71,6 +71,7 @@ public struct ProductLookup: Sendable {
       }
 
       var combined: [Food] = []
+      var displayed: [Food] = []
       var firstError: Error?
       for try await response in group {
         try Task.checkCancellation()
@@ -78,33 +79,37 @@ public struct ProductLookup: Sendable {
         case .success(let foods):
           combined.append(contentsOf: foods)
           if !group.isEmpty, let onPartial {
-            let partial = rankedProducts(foods, query: trimmed, limit: limit)
-            if !partial.isEmpty { await onPartial(partial) }
+            // Reserve space for the second provider without moving a row under a tap.
+            displayed = rankedProducts(foods, query: trimmed, limit: max(1, limit / 2))
+            if !displayed.isEmpty { await onPartial(displayed) }
           }
         case .failure(let error):
           if let firstError { throw firstError }
           firstError = error
         }
       }
-      return rankedProducts(combined, query: trimmed, limit: limit)
+      return rankedProducts(combined, query: trimmed, limit: limit, keeping: displayed)
     }
   }
 
-  private func rankedProducts(_ foods: [Food], query: String, limit: Int) -> [Food] {
+  private func rankedProducts(_ foods: [Food], query: String, limit: Int, keeping displayed: [Food] = []) -> [Food] {
     var seenBarcodes: Set<String> = []
-    var seenIDs: Set<String> = []
+    var seenIDs = Set(displayed.map(\.id))
+    for food in displayed {
+      if let barcode = food.barcode, !barcode.isEmpty { seenBarcodes.formUnion(Barcode.variants(barcode)) }
+    }
     var unique: [Food] = []
     for food in foods {
       guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         continue
       }
+      guard !seenIDs.contains(food.id) else { continue }
       if let barcode = food.barcode, !barcode.isEmpty {
         let variants = Barcode.variants(barcode)
         if !seenBarcodes.isDisjoint(with: variants) { continue }
         seenBarcodes.formUnion(variants)
-      } else if !seenIDs.insert(food.id).inserted {
-        continue
       }
+      seenIDs.insert(food.id)
       unique.append(food)
     }
 
@@ -114,7 +119,7 @@ public struct ProductLookup: Sendable {
       let rScore = matchCount(food: rhs.element, queryWords: queryWords)
       return lScore != rScore ? lScore > rScore : lhs.offset < rhs.offset
     }
-    return Array(ranked.prefix(limit).map(\.element))
+    return displayed + ranked.prefix(limit - displayed.count).map(\.element)
   }
 
   static func openFoodFactsProduct(_ data: Data) throws -> Food? {
