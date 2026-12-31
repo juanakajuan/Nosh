@@ -3,16 +3,31 @@ import SwiftUI
 
 struct FoodDetailView: View {
   enum Purpose {
-    case add(LogSession)
+    case add(LogSession, key: String? = nil)
     case edit(Entry)
   }
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   @State var line: FoodLine
   let purpose: Purpose
-  @State private var meal: Meal = Meal(1)
-  @State private var time = Date()
+  @State private var meal: Meal
+  @State private var time: Date
   @State private var editingFood = false
+
+  init(line: FoodLine, purpose: Purpose) {
+    _line = State(initialValue: line)
+    self.purpose = purpose
+    if case .edit(let entry) = purpose {
+      _meal = State(initialValue: entry.meal)
+      let entryTime = Calendar.current.date(
+        bySettingHour: Calendar.current.component(.hour, from: entry.loggedAt),
+        minute: Calendar.current.component(.minute, from: entry.loggedAt), second: 0, of: entry.day.date) ?? entry.loggedAt
+      _time = State(initialValue: entryTime)
+    } else {
+      _meal = State(initialValue: Meal(1))
+      _time = State(initialValue: Date())
+    }
+  }
 
   var body: some View {
     let n = line.nutrients
@@ -32,24 +47,8 @@ struct FoodDetailView: View {
       }
       .padding(.bottom, 18).row(.hidden)
 
-      VStack(spacing: 14) {
-        QuantityField(value: $line.portion.quantity, step: line.portion.serving.grams == 1 ? 10 : 0.5)
-        Picker("Serving", selection: $line.portion.serving) {
-          ForEach(options, id: \.self) { serving in
-            Text(serving.grams.map { serving.label.contains("g)") || serving.label.hasSuffix(" g") ? serving.label : "\(serving.label) (\($0.short) g)" } ?? serving.label)
-              .tag(serving)
-          }
-        }
-        .pickerStyle(.menu).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: Metric.tap)
-        .background(Color.raised, in: .rect(cornerRadius: Metric.radius))
-      }
-      .card().row(.hidden)
-      .onChange(of: line.portion.serving) { old, new in
-        // Keep the same weight when moving to or from grams, so 1 cup becomes 240 g and not 1 g.
-        if let a = old.grams, let b = new.grams, a == 1 || b == 1 {
-          line.portion.quantity = max(((line.portion.quantity * a / b) * 100).rounded() / 100, 0.01)
-        }
-      }
+      PortionPicker(portion: $line.portion, servings: line.food.servings)
+        .card().row(.hidden)
 
       if case .edit = purpose {
         Picker("Meal", selection: $meal) { ForEach(mealChoices) { Text($0.name).tag($0) } }.frame(minHeight: 52).row()
@@ -87,18 +86,6 @@ struct FoodDetailView: View {
     .sheet(isPresented: $editingFood) {
       FoodEditor(food: line.food) { line = FoodLine(food: $0) }
     }
-    .onAppear {
-      if case .edit(let entry) = purpose {
-        meal = entry.meal
-        time = Calendar.current.date(
-          bySettingHour: Calendar.current.component(.hour, from: entry.loggedAt),
-          minute: Calendar.current.component(.minute, from: entry.loggedAt), second: 0, of: entry.day.date) ?? entry.loggedAt
-      }
-    }
-  }
-
-  private var options: [Serving] {
-    line.food.servings.contains(line.portion.serving) ? line.food.servings : [line.portion.serving] + line.food.servings
   }
 
   /// The day can change here, so the entry's own meal must stay in the list.
@@ -106,7 +93,7 @@ struct FoodDetailView: View {
 
   private var actionTitle: String {
     switch purpose {
-    case .add(let session): session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient"
+    case .add(let session, _): session.isDiary ? "Add to \(session.meal.name)" : "Add ingredient"
     case .edit: "Save"
     }
   }
@@ -124,8 +111,8 @@ struct FoodDetailView: View {
 
   private func commit() {
     switch purpose {
-    case .add(let session):
-      withAnimation(.snappy) { session.add([line], key: line.food.id) }
+    case .add(let session, let key):
+      withAnimation(.snappy) { session.add([line], key: key ?? line.food.id) }
     case .edit(var entry):
       entry.line = line
       entry.meal = meal
@@ -134,6 +121,35 @@ struct FoodDetailView: View {
       withAnimation(.snappy) { app.store.update(entry) }
     }
     dismiss()
+  }
+}
+
+struct PortionPicker: View {
+  @Binding var portion: Portion
+  let servings: [Serving]
+
+  private var options: [Serving] {
+    servings.contains(portion.serving) ? servings : [portion.serving] + servings
+  }
+
+  var body: some View {
+    VStack(spacing: 14) {
+      QuantityField(value: $portion.quantity, step: portion.serving.grams == 1 ? 10 : 0.5)
+      Picker("Serving", selection: $portion.serving) {
+        ForEach(options, id: \.self) { serving in
+          Text(serving.grams.map { serving.label.contains("g)") || serving.label.hasSuffix(" g") ? serving.label : "\(serving.label) (\($0.short) g)" } ?? serving.label)
+            .tag(serving)
+        }
+      }
+      .pickerStyle(.menu).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: Metric.tap)
+      .background(Color.raised, in: .rect(cornerRadius: Metric.radius))
+    }
+    .onChange(of: portion.serving) { old, new in
+      // Keep the same weight when moving to or from grams, so 1 cup becomes 240 g and not 1 g.
+      if let a = old.grams, let b = new.grams, a == 1 || b == 1 {
+        portion.quantity = max(((portion.quantity * a / b) * 100).rounded() / 100, 0.01)
+      }
+    }
   }
 }
 

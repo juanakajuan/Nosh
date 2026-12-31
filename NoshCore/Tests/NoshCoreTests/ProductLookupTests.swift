@@ -214,6 +214,26 @@ private let cheeriosUSDAJSON = """
     #expect(food.servings == [Serving(label: "1 serving", scale: 1)])
   }
 
+  @Test func fallsBackToPerServingWhenWeightIsAlsoPresent() throws {
+    let json = """
+    {"status":1,"product":{"code":"10","product_name":"Protein Bar","serving_size":"1 bar (40g)","serving_quantity":40,"nutriments":{"energy-kcal_serving":200,"proteins_serving":15}}}
+    """
+    let food = try #require(try ProductLookup.openFoodFactsProduct(Data(json.utf8)))
+    #expect(food.base.calories == 200)
+    #expect(food.base.protein == 15)
+    #expect(food.servings.first == Serving(label: "1 bar (40g)", scale: 1, grams: 40))
+    #expect(food.servings.last == Serving(label: "1 g", scale: 0.025, grams: 1))
+  }
+
+  @Test func toleratesNonNumericServingQuantityInOFF() throws {
+    let json = """
+    {"status":1,"product":{"code":"11","product_name":"Snack","serving_quantity":"varies","serving_size":"30 g","nutriments":{"energy-kcal_100g":400,"proteins_100g":10}}}
+    """
+    let food = try #require(try ProductLookup.openFoodFactsProduct(Data(json.utf8)))
+    #expect(food.base.calories == 400)
+    #expect(food.servings.first?.grams == 30)
+  }
+
   @Test func parsesUSDAFood() throws {
     let foods = try ProductLookup.usdaFoods(Data(cheeriosUSDAJSON.utf8))
     #expect(foods.count == 1)
@@ -226,6 +246,17 @@ private let cheeriosUSDAJSON = """
     #expect(food.base.sodium == 487)
     #expect(food.base.potassium == 641)
     #expect(food.servings.map(\.label) == ["3/4 cup (20g)", "100 g", "1 g"])
+    #expect(food.servings[0].grams == 20)
+    #expect(abs(food.servings[0].scale - 0.2) < 0.001)
+  }
+
+  @Test func convertsUSDANonGramServingUnits() throws {
+    let json = """
+    {"foods":[{"fdcId":999,"description":"Almonds","servingSize":1,"servingSizeUnit":"OZ","householdServingFullText":"1 oz","foodNutrients":[{"nutrientId":1008,"value":579},{"nutrientId":1003,"value":21}]}]}
+    """
+    let food = try #require(try ProductLookup.usdaFoods(Data(json.utf8)).first)
+    #expect(abs((food.servings[0].grams ?? 0) - 28.3495) < 0.01)
+    #expect(abs(food.servings[0].scale - 0.283495) < 0.001)
   }
 }
 

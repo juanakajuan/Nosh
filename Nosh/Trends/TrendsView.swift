@@ -57,23 +57,38 @@ struct TrendsView: View {
   }
 
   private func chart(_ trend: Trend) -> some View {
-    Chart {
+    let hasOther = trend.days.contains { log in
+      let energy = Macro.allCases.reduce(0) { $0 + $1.grams(in: log.total) * $1.caloriesPerGram }
+      return energy == 0 && log.total.calories > 0
+    }
+    let domain = Macro.allCases.map(\.name) + (hasOther ? ["Other"] : [])
+    let range = Macro.allCases.map(\.tint) + (hasOther ? [Color.ink] : [])
+    return Chart {
       ForEach(trend.days) { log in
-        ForEach(Macro.allCases) { macro in
-          // Scaled so the stack is as tall as the logged calories, which can differ from 4/4/9 math.
-          let energy = Macro.allCases.reduce(0) { $0 + $1.grams(in: log.total) * $1.caloriesPerGram }
+        let energy = Macro.allCases.reduce(0) { $0 + $1.grams(in: log.total) * $1.caloriesPerGram }
+        if energy == 0 && log.total.calories > 0 {
           BarMark(
             x: .value("Day", log.day.date, unit: .day),
-            y: .value("Calories", energy > 0 ? macro.grams(in: log.total) * macro.caloriesPerGram / energy * log.total.calories : 0),
+            y: .value("Calories", log.total.calories),
             width: .ratio(span > 30 ? 0.8 : 0.62))
-          .foregroundStyle(by: .value("Macro", macro.name))
+          .foregroundStyle(by: .value("Macro", "Other"))
           .opacity(picked == nil || Day(picked!) == log.day ? 1 : 0.35)
+        } else {
+          ForEach(Macro.allCases) { macro in
+            // Scaled so the stack is as tall as the logged calories, which can differ from 4/4/9 math.
+            BarMark(
+              x: .value("Day", log.day.date, unit: .day),
+              y: .value("Calories", energy > 0 ? macro.grams(in: log.total) * macro.caloriesPerGram / energy * log.total.calories : 0),
+              width: .ratio(span > 30 ? 0.8 : 0.62))
+            .foregroundStyle(by: .value("Macro", macro.name))
+            .opacity(picked == nil || Day(picked!) == log.day ? 1 : 0.35)
+          }
         }
       }
       RuleMark(y: .value("Goal", app.goals.calories)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])).foregroundStyle(Color.inkSecondary)
         .annotation(position: .top, alignment: .trailing) { Text("goal \(app.goals.calories.whole)").font(.numberSmall).foregroundStyle(Color.inkSecondary) }
     }
-    .chartForegroundStyleScale(domain: Macro.allCases.map(\.name), range: Macro.allCases.map(\.tint))
+    .chartForegroundStyleScale(domain: domain, range: range)
     .chartXSelection(value: $picked)
     .chartLegend(position: .bottom, alignment: .leading)
     .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { AxisGridLine().foregroundStyle(Color.line); AxisValueLabel().font(.numberSmall) } }

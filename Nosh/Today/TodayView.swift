@@ -182,6 +182,15 @@ private struct WeekStrip: View {
     return (0..<7).map { start.adding($0) }
   }
 
+  private func weekIndex(for day: Day) -> Int {
+    let cal = Calendar.current
+    let weekday = cal.component(.weekday, from: Day.today.date)
+    let offset = (weekday - cal.firstWeekday + 7) % 7
+    let currentWeekStart = Day.today.adding(-offset).date
+    let deltaDays = cal.dateComponents([.day], from: currentWeekStart, to: day.date).day ?? 0
+    return max(-104, min(0, Int(floor(Double(deltaDays) / 7.0))))
+  }
+
   var body: some View {
     ScrollView(.horizontal) {
       LazyHStack(spacing: 0) {
@@ -196,6 +205,10 @@ private struct WeekStrip: View {
     }
     .scrollTargetBehavior(.paging).scrollPosition(id: $week).scrollIndicators(.hidden)
     .defaultScrollAnchor(.trailing)
+    .onChange(of: app.day) { _, newDay in
+      let target = weekIndex(for: newDay)
+      if week != target { withAnimation(.snappy) { week = target } }
+    }
     .frame(height: 76).dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 

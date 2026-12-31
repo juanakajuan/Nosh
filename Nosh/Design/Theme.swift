@@ -9,7 +9,6 @@ extension ShapeStyle where Self == Color {
   static var line: Color { Color("Line") }
   static var ink: Color { Color("Ink") }
   static var inkSecondary: Color { Color("InkSecondary") }
-  static var inkTertiary: Color { Color("InkTertiary") }
   static var protein: Color { Color("Protein") }
   static var carbs: Color { Color("Carbs") }
   static var fat: Color { Color("Fat") }
@@ -160,16 +159,24 @@ struct EnergyBar: View {
   var body: some View {
     GeometryReader { geo in
       let parts = Macro.allCases.map { ($0, $0.grams(in: nutrients) * $0.caloriesPerGram) }
-      let sum = max(parts.map(\.1).reduce(0, +), 1)
-      let filled = geo.size.width * min(nutrients.calories / max(goal, 1), 1)
+      let sum = parts.map(\.1).reduce(0, +)
+      let filled = geo.size.width * min(max(nutrients.calories, 0) / max(goal, 1), 1)
       ZStack(alignment: .leading) {
         Capsule().fill(Color.raised)
-        HStack(spacing: 2) {
-          ForEach(parts, id: \.0) { macro, calories in
-            Rectangle().fill(macro.tint).frame(width: max(0, (filled - 4) * calories / sum))
+        if filled > 0 {
+          if sum > 0 {
+            let active = parts.filter { $0.1 > 0 }
+            let available = max(0, filled - CGFloat(max(active.count - 1, 0)) * 2)
+            HStack(spacing: 2) {
+              ForEach(active, id: \.0) { macro, calories in
+                Rectangle().fill(macro.tint).frame(width: available * calories / sum)
+              }
+            }
+            .frame(width: filled, alignment: .leading).clipShape(.capsule)
+          } else {
+            Capsule().fill(Color.ink).frame(width: filled)
           }
         }
-        .frame(width: filled, alignment: .leading).clipShape(.capsule)
       }
     }
     .frame(height: height)

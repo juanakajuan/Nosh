@@ -107,7 +107,7 @@ def main() -> int:
                 fail(f"{row['key']}: empty servings")
             for s in servings:
                 sc = s.get("scale")
-                if not isinstance(sc, (int, float)) or math.isnan(sc) or sc <= 0:
+                if not isinstance(sc, (int, float)) or math.isnan(sc) or math.isinf(sc) or sc <= 0:
                     fail(f"{row['key']}: invalid serving scale {s}")
 
         # FTS prefix query check
@@ -175,7 +175,8 @@ def main() -> int:
 
         # 4. McDonald's has an item containing "Big Mac"
         bm = conn.execute(
-            "SELECT brand, name, kcal FROM food WHERE brand=\"McDonald's\" AND name LIKE '%Big Mac%'"
+            "SELECT brand, name, kcal FROM food WHERE brand = ? AND name LIKE '%Big Mac%'",
+            ("McDonald's",),
         ).fetchall()
         if not bm:
             fail("Spot check: McDonald's Big Mac not found")

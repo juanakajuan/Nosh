@@ -12,6 +12,13 @@ elif [[ "${NOSH_UNIVERSAL_SIM:-0}" != 1 ]]; then
   settings+=("ARCHS=$(uname -m)")
 fi
 
-xcodebuild -project Nosh.xcodeproj -scheme Nosh -destination "$destination" \
-  -derivedDataPath build "${settings[@]}" build 2>&1 |
-  grep -E "^/.*(error|warning):|BUILD|xcodebuild: error:" | sort -u
+log=$(mktemp "${TMPDIR:-/tmp}/nosh-build.XXXXXX.log")
+trap 'rm -f "$log"' EXIT
+
+if xcodebuild -project Nosh.xcodeproj -scheme Nosh -destination "$destination" \
+  -derivedDataPath build "${settings[@]}" build >"$log" 2>&1; then
+  grep -E "^/.*warning:|BUILD SUCCEEDED" "$log" || true
+else
+  grep -E "(^/.*(error|warning):|error:|ld:|clang:|BUILD FAILED|xcodebuild:)" "$log" | head -60 >&2 || tail -40 "$log" >&2
+  exit 1
+fi
