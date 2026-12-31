@@ -138,7 +138,7 @@ final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate {
 }
 
 struct ReminderRows: View {
-  @Bindable var reminders: Reminders
+  let reminders: Reminders
   let meals: [Meal]
 
   var body: some View {

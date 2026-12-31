@@ -104,7 +104,7 @@ struct FoodPicker: View {
     }
     let usual = app.store.suggestions(for: session.meal)
     if !usual.isEmpty {
-      Section { ForEach(usual) { lineRow($0.line) } } header: { SectionLabel("Your usual").padding(.horizontal, 0) }
+      Section { ForEach(usual) { lineRow($0.line) } } header: { SectionLabel("Your usual") }
     }
     if !app.store.dishes.isEmpty {
       Section { ForEach(app.store.dishes) { dishRow($0) } } header: { SectionLabel("Saved meals and recipes") }

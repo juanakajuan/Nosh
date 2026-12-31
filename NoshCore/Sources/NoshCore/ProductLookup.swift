@@ -23,7 +23,7 @@ public struct ProductLookup: Sendable {
     var offFood: Food?
     var offError: Error?
     do {
-      if let data = try await fetch(offProductURL(code: digits), allowNotFound: true) {
+      if let data = try await fetch(offProductURL(code: digits)) {
         offFood = try Self.openFoodFactsProduct(data)
       }
     } catch {
@@ -34,7 +34,7 @@ public struct ProductLookup: Sendable {
 
     for code in usdaBarcodeCandidates(digits) {
       do {
-        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5), allowNotFound: true) else { continue }
+        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5)) else { continue }
         let match = try Self.usdaFoods(data).first { food in
           food.barcode.map { !Barcode.variants($0).isDisjoint(with: variants) } ?? false
         }
@@ -52,25 +52,25 @@ public struct ProductLookup: Sendable {
     guard !trimmed.isEmpty, limit > 0 else { return [] }
 
     let pageSize = max(limit, 10)
-    let results = await withTaskGroup(of: (source: String, foods: [Food]?, error: Error?).self) { group in
+    let results = await withTaskGroup(of: (foods: [Food]?, error: Error?).self) { group in
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.offSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
-            return ("off", [], nil)
+          guard let data = try await self.fetch(self.offSearchURL(query: trimmed, pageSize: pageSize)) else {
+            return ([], nil)
           }
-          return ("off", try Self.openFoodFactsHits(data), nil)
+          return (try Self.openFoodFactsHits(data), nil)
         } catch {
-          return ("off", nil, error)
+          return (nil, error)
         }
       }
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.usdaSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
-            return ("usda", [], nil)
+          guard let data = try await self.fetch(self.usdaSearchURL(query: trimmed, pageSize: pageSize)) else {
+            return ([], nil)
           }
-          return ("usda", try Self.usdaFoods(data), nil)
+          return (try Self.usdaFoods(data), nil)
         } catch {
-          return ("usda", nil, error)
+          return (nil, error)
         }
       }
 
@@ -94,9 +94,6 @@ public struct ProductLookup: Sendable {
     var seenIDs: Set<String> = []
     var unique: [Food] = []
     for food in results.0 {
-      guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        continue
-      }
       if let barcode = food.barcode, !barcode.isEmpty {
         let variants = Barcode.variants(barcode)
         if !seenBarcodes.isDisjoint(with: variants) { continue }
@@ -135,14 +132,14 @@ public struct ProductLookup: Sendable {
 
   // MARK: - Networking
 
-  private func fetch(_ url: URL, allowNotFound: Bool) async throws -> Data? {
+  private func fetch(_ url: URL) async throws -> Data? {
     var request = URLRequest(url: url, timeoutInterval: Self.timeout)
     request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse else {
       throw URLError(.badServerResponse)
     }
-    if http.statusCode == 404 && allowNotFound { return nil }
+    if http.statusCode == 404 { return nil }
     guard (200...299).contains(http.statusCode) else {
       throw URLError(.badServerResponse)
     }
@@ -575,7 +572,6 @@ private struct USDAFood: Decodable {
   let brandOwner: String?
   let gtinUpc: String?
   let servingSize: Double?
-  let servingSizeUnit: String?
   let householdServingFullText: String?
   let foodNutrients: [USDANutrient]?
 }

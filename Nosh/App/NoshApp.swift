@@ -1,4 +1,3 @@
-import NoshCore
 import SwiftUI
 import UserNotifications
 

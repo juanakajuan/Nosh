@@ -9,7 +9,6 @@ extension ShapeStyle where Self == Color {
   static var line: Color { Color("Line") }
   static var ink: Color { Color("Ink") }
   static var inkSecondary: Color { Color("InkSecondary") }
-  static var inkTertiary: Color { Color("InkTertiary") }
   static var protein: Color { Color("Protein") }
   static var carbs: Color { Color("Carbs") }
   static var fat: Color { Color("Fat") }

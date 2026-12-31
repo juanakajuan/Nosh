@@ -126,24 +126,30 @@ private struct WidgetMacroBar: View {
 }
 
 private struct TodayWidgetView: View {
+  private static let logURL = URL(string: "nosh://log")!
+  private static let scanURL = URL(string: "nosh://scan")!
+
   @Environment(\.widgetFamily) private var family
   let entry: TodayEntry
 
   var body: some View {
-    switch family {
-    case .systemSmall:
-      smallView
-    case .systemMedium:
-      mediumView
-    case .accessoryCircular:
-      circularView
-    case .accessoryRectangular:
-      rectangularView
-    case .accessoryInline:
-      inlineView
-    default:
-      smallView
+    Group {
+      switch family {
+      case .systemSmall:
+        smallView
+      case .systemMedium:
+        mediumView
+      case .accessoryCircular:
+        circularView
+      case .accessoryRectangular:
+        rectangularView
+      case .accessoryInline:
+        inlineView
+      default:
+        smallView
+      }
     }
+    .widgetURL(Self.logURL)
   }
 
   private var smallView: some View {
@@ -161,7 +167,7 @@ private struct TodayWidgetView: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
-        Link(destination: URL(string: "nosh://log")!) {
+        Link(destination: Self.logURL) {
           Image(systemName: "plus")
             .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(Color.widgetCanvas)
@@ -174,7 +180,6 @@ private struct TodayWidgetView: View {
       WidgetMacroBar(snapshot: entry.snapshot, height: 6)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var mediumView: some View {
@@ -204,14 +209,14 @@ private struct TodayWidgetView: View {
       }
 
       HStack(spacing: 8) {
-        Link(destination: URL(string: "nosh://log")!) {
+        Link(destination: Self.logURL) {
           Text("Log food")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.widgetCanvas)
             .frame(maxWidth: .infinity, minHeight: 36)
             .background(Color.widgetInk, in: .capsule)
         }
-        Link(destination: URL(string: "nosh://scan")!) {
+        Link(destination: Self.scanURL) {
           Text("Scan")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.widgetInk)
@@ -221,7 +226,6 @@ private struct TodayWidgetView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private func macroLine(_ macro: Macro, eaten: Double, goal: Double) -> some View {
@@ -249,7 +253,6 @@ private struct TodayWidgetView: View {
         .lineLimit(1)
     }
     .gaugeStyle(.accessoryCircularCapacity)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var rectangularView: some View {
@@ -268,13 +271,11 @@ private struct TodayWidgetView: View {
         .minimumScaleFactor(0.6)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var inlineView: some View {
     Text("\(entry.absRemainingText) calories \(entry.isOver ? "over" : "left")")
       .monospacedDigit()
-      .widgetURL(URL(string: "nosh://log")!)
   }
 }
 

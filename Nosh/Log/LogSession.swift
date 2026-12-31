@@ -30,9 +30,9 @@ import SwiftUI
   }
   func isAdded(_ key: String) -> Bool { logged[key] != nil || collected.contains { $0.key == key } }
 
-  func add(_ lines: [FoodLine], key: String, at time: Date? = nil) {
+  func add(_ lines: [FoodLine], key: String) {
     if isDiary {
-      logged[key, default: []] += store.add(lines, to: meal, on: day, at: time ?? defaultTime)
+      logged[key, default: []] += store.add(lines, to: meal, on: day, at: defaultTime)
     } else {
       collected.append((key, lines))
     }

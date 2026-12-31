@@ -45,12 +45,10 @@ import SwiftData
 
 @Model final class DishRecord {
   var id: UUID = UUID()
-  var kind: String = ""
   var updatedAt: Date = Date()
   var payload: Data = Data()
   init(_ dish: Dish) {
     id = dish.id
-    kind = dish.kind.rawValue
     payload = encode(dish)
   }
 }
@@ -192,9 +190,6 @@ public struct KnownFood: Sendable, Identifiable {
   }
   public var favorites: [KnownFood] {
     foods.values.filter(\.isFavorite).sorted { $0.lastUsed > $1.lastUsed }
-  }
-  public var recents: [KnownFood] {
-    foods.values.filter { $0.useCount > 0 }.sorted { $0.lastUsed > $1.lastUsed }
   }
 
   /// Foods most likely wanted for this meal: what is eaten at it often, weighted toward the last few weeks.

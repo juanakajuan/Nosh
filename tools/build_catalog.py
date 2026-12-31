@@ -20,7 +20,6 @@ import os
 import re
 import sqlite3
 import subprocess
-import sys
 import urllib.parse
 import urllib.request
 import zipfile
@@ -490,7 +489,7 @@ def compute_usda_rank(name: str, category: str, is_fndds: bool) -> float:
     return round(max(0.05, min(0.99, score)), 4)
 
 
-def compute_restaurant_rank(brand: str, name: str, category: str) -> float:
+def compute_restaurant_rank(name: str, category: str) -> float:
     score = 0.50
     cat = (category or "").lower()
     nl = name.lower()
@@ -516,6 +515,49 @@ def compute_restaurant_rank(brand: str, name: str, category: str) -> float:
         score += 0.03
 
     return round(max(0.10, min(0.85, score)), 4)
+
+
+def build_usda_record(
+    fdc_id: str,
+    name: str,
+    category: str | None,
+    nmap_food: dict[str, float],
+    food_portions: list[tuple[str, float]],
+    qns_grams: float | None,
+    is_fndds: bool,
+    drop_prefix: str,
+    drops: Counter,
+) -> dict | None:
+    kcal = nmap_food.get("kcal")
+    if kcal is None:
+        kcal = nmap_food.get("kcal_atwater_gen")
+    if kcal is None:
+        kcal = nmap_food.get("kcal_atwater_spec")
+    if kcal is None:
+        drops[f"{drop_prefix}_missing_energy"] += 1
+        return None
+    if kcal > 905:
+        drops[f"{drop_prefix}_kcal_over_905"] += 1
+        return None
+    return {
+        "key": f"usda:{fdc_id}",
+        "source": "usda",
+        "name": name,
+        "brand": None,
+        "category": category or None,
+        "kcal": round(kcal, 2),
+        "protein": round(nmap_food.get("protein", 0.0), 2),
+        "carbs": round(nmap_food.get("carbs", 0.0), 2),
+        "fat": round(nmap_food.get("fat", 0.0), 2),
+        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
+        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
+        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
+        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
+        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
+        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
+        "servings": build_usda_servings(food_portions, qns_grams),
+        "rank": compute_usda_rank(name, category or "", is_fndds=is_fndds),
+    }
 
 
 def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
@@ -571,40 +613,19 @@ def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
                 if not name:
                     drops["fndds_empty_name"] += 1
                     continue
-                nmap_food = nutrients.get(fdc_id, {})
-                kcal = nmap_food.get("kcal")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_gen")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_spec")
-                if kcal is None:
-                    drops["fndds_missing_energy"] += 1
-                    continue
-                if kcal > 905:
-                    drops["fndds_kcal_over_905"] += 1
-                    continue
-                category = fdc_to_cat.get(fdc_id)
-                records.append(
-                    {
-                        "key": f"usda:{fdc_id}",
-                        "source": "usda",
-                        "name": name,
-                        "brand": None,
-                        "category": category,
-                        "kcal": round(kcal, 2),
-                        "protein": round(nmap_food.get("protein", 0.0), 2),
-                        "carbs": round(nmap_food.get("carbs", 0.0), 2),
-                        "fat": round(nmap_food.get("fat", 0.0), 2),
-                        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
-                        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
-                        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
-                        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
-                        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
-                        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
-                        "servings": build_usda_servings(portions.get(fdc_id, []), qns_map.get(fdc_id)),
-                        "rank": compute_usda_rank(name, category or "", is_fndds=True),
-                    }
+                rec = build_usda_record(
+                    fdc_id=fdc_id,
+                    name=name,
+                    category=fdc_to_cat.get(fdc_id),
+                    nmap_food=nutrients.get(fdc_id, {}),
+                    food_portions=portions.get(fdc_id, []),
+                    qns_grams=qns_map.get(fdc_id),
+                    is_fndds=True,
+                    drop_prefix="fndds",
+                    drops=drops,
                 )
+                if rec is not None:
+                    records.append(rec)
     return records
 
 
@@ -687,40 +708,19 @@ def load_sr_legacy(
                         drops["sr_duplicate_chain_item"] += 1
                         continue
 
-                nmap_food = nutrients.get(fdc_id, {})
-                kcal = nmap_food.get("kcal")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_gen")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_spec")
-                if kcal is None:
-                    drops["sr_missing_energy"] += 1
-                    continue
-                if kcal > 905:
-                    drops["sr_kcal_over_905"] += 1
-                    continue
-
-                records.append(
-                    {
-                        "key": f"usda:{fdc_id}",
-                        "source": "usda",
-                        "name": name,
-                        "brand": None,
-                        "category": category or None,
-                        "kcal": round(kcal, 2),
-                        "protein": round(nmap_food.get("protein", 0.0), 2),
-                        "carbs": round(nmap_food.get("carbs", 0.0), 2),
-                        "fat": round(nmap_food.get("fat", 0.0), 2),
-                        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
-                        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
-                        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
-                        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
-                        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
-                        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
-                        "servings": build_usda_servings(portions.get(fdc_id, []), None),
-                        "rank": compute_usda_rank(name, category, is_fndds=False),
-                    }
+                rec = build_usda_record(
+                    fdc_id=fdc_id,
+                    name=name,
+                    category=category,
+                    nmap_food=nutrients.get(fdc_id, {}),
+                    food_portions=portions.get(fdc_id, []),
+                    qns_grams=None,
+                    is_fndds=False,
+                    drop_prefix="sr",
+                    drops=drops,
                 )
+                if rec is not None:
+                    records.append(rec)
     return records
 
 
@@ -822,14 +822,6 @@ def chain_prefixes_for(brands: set[str]) -> list[str]:
 def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str]]:
     brands: set[str] = set()
     dedup: dict[tuple[str, str], tuple[int, dict]] = {}
-    optional_fields = (
-        "dietary_fiber",
-        "sugar",
-        "saturated_fat",
-        "sodium",
-        "cholesterol",
-        "potassium",
-    )
 
     for r in menustat_rows(json_path):
         item_id = tidy_ws(r.get("menu_item_id"))
@@ -908,7 +900,7 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
             "cholesterol": opt_vals["cholesterol"],
             "potassium": opt_vals["potassium"],
             "servings": format_restaurant_serving(r),
-            "rank": compute_restaurant_rank(brand, name, category or ""),
+            "rank": compute_restaurant_rank(name, category or ""),
         }
 
         dkey = (brand, name)

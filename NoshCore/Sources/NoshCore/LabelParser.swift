@@ -93,7 +93,6 @@ public enum LabelParser {
 
   private static func isIgnoredLine(_ lower: String) -> Bool {
     lower.contains("calories from fat")
-      || lower.contains("added sugars")
       || lower.contains("added sugar")
       || lower.contains("includes") && lower.contains("sugar")
       || lower.contains("trans fat")
@@ -173,7 +172,7 @@ public enum LabelParser {
     if let lessMatch = normalized.firstMatch(of: /<\s*(\d+(?:[.,]\d+)?)\s*(mg|g)\b/.ignoresCase()) {
       let unit = lessMatch.2.lowercased()
       let rawVal = parseNumber(String(lessMatch.1)) ?? 1
-      let half = rawVal == 1 ? 0.5 : rawVal / 2
+      let half = rawVal / 2
       if field.expectsMilligrams && !isSalt && unit == "g" { return half * 1000 }
       if (!field.expectsMilligrams || isSalt) && unit == "mg" { return half / 1000 }
       return half
