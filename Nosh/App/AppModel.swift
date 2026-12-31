@@ -2,7 +2,7 @@ import NoshCore
 import SwiftUI
 
 struct LogRequest: Identifiable {
-  enum Start { case search, scan, quick }
+  enum Start { case search, scan, quick, photo }
   let id = UUID()
   var meal: Meal
   var day: Day
@@ -23,6 +23,15 @@ struct LogRequest: Identifiable {
   var mealsPerDay: Int { didSet { defaults.set(mealsPerDay, forKey: "mealsPerDay"); reminders.limit(to: mealsPerDay) } }
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
   var usdaKey: String { didSet { defaults.set(usdaKey, forKey: "usdaKey") } }
+  /// Kept in the Keychain, except in a demo, which holds it in memory only.
+  var geminiKey: String {
+    didSet {
+      let trimmed = geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+      // Setting it again runs this once more, with nothing left to trim.
+      if trimmed != geminiKey { geminiKey = trimmed }
+      else if !isDemo { Keychain.write(trimmed, for: "geminiKey") }
+    }
+  }
   private let defaults: UserDefaults
 
   enum Appearance: String, CaseIterable, Identifiable {
@@ -39,6 +48,8 @@ struct LogRequest: Identifiable {
 
   var lookup: ProductLookup { ProductLookup(usdaKey: usdaKey.isEmpty ? "DEMO_KEY" : usdaKey) }
 
+  var estimator: MealEstimator { MealEstimator(key: geminiKey) }
+
   init() throws {
     let demo = CommandLine.arguments.contains("-seedDemo")
     isDemo = demo
@@ -52,6 +63,7 @@ struct LogRequest: Identifiable {
     goalsAreSet = savedGoals != nil
     appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
     usdaKey = defaults.string(forKey: "usdaKey") ?? ""
+    geminiKey = demo ? "" : Keychain.read("geminiKey")
     store.onChange = { [weak self] in self?.updateWidget() }
     updateWidget()
   }
@@ -85,7 +97,7 @@ struct LogRequest: Identifiable {
     }
   }
 
-  /// nosh://log, nosh://scan and nosh://quick, optionally with ?meal=2.
+  /// nosh://log, nosh://scan, nosh://quick and nosh://photo, optionally with ?meal=2.
   func open(_ url: URL) {
     guard url.scheme?.lowercased() == "nosh" else { return }
     let start: LogRequest.Start
@@ -93,6 +105,7 @@ struct LogRequest: Identifiable {
     case "log": start = .search
     case "scan": start = .scan
     case "quick": start = .quick
+    case "photo": start = .photo
     default: return
     }
     let meal = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?

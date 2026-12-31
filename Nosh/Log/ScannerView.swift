@@ -6,7 +6,7 @@ import Vision
 import VisionKit
 
 private let scannerLogger = Logger(subsystem: "app.nosh.ios", category: "Scanner")
-private var canUseCameraScanner: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
+var canUseCameraScanner: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
 
 /// Scan, see the food, add it, scan the next one. The camera never closes in between.
 struct ScannerView: View {
@@ -140,7 +140,7 @@ struct LabelScanView: View {
     ZStack(alignment: .bottom) {
       Color.black.ignoresSafeArea()
       if canUseCameraScanner {
-        CameraScanner(mode: .label, isActive: !reading, capture: capture, onPhoto: read).ignoresSafeArea()
+        CameraScanner(mode: .photo, isActive: !reading, capture: capture, onPhoto: read).ignoresSafeArea()
       } else {
         ContentUnavailableView("No camera here", systemImage: "text.viewfinder", description: Text("Choose a photo of the label."))
           .foregroundStyle(.white)
@@ -210,8 +210,9 @@ enum LabelRows {
   }
 }
 
-private struct CameraScanner: UIViewControllerRepresentable {
-  enum Mode { case barcode, label }
+struct CameraScanner: UIViewControllerRepresentable {
+  /// `.photo` takes a still on each new `capture` value.
+  enum Mode { case barcode, photo }
   let mode: Mode
   let isActive: Bool
   var capture = 0

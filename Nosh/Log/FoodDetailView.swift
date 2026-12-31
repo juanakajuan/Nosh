@@ -35,7 +35,15 @@ struct FoodDetailView: View {
       HStack(spacing: 14) {
         FoodRowIcon(line.food, size: 48)
         VStack(alignment: .leading, spacing: 4) {
-          Text(line.food.name).font(.title2.weight(.semibold))
+          if case .edit = purpose, line.food.source == .photo {
+            HStack {
+              TextField("Name", text: $line.food.name).font(.title2.weight(.semibold)).submitLabel(.done)
+                .accessibilityLabel("Name")
+              Image(systemName: "pencil").foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
+            }
+          } else {
+            Text(line.food.name).font(.title2.weight(.semibold))
+          }
           if let brand = line.food.brand { Text(brand).foregroundStyle(Color.inkSecondary) }
         }
       }
@@ -109,6 +117,7 @@ struct FoodDetailView: View {
     case .custom: "One of your own foods."
     case .recipe: "One of your recipes."
     case .quick: "Quick add."
+    case .photo: "Estimated by Gemini from a photo. Treat it as a rough guess."
     }
   }
 
@@ -117,6 +126,10 @@ struct FoodDetailView: View {
     case .add(let session, let key):
       withAnimation(.snappy) { session.add([line], key: key ?? line.food.id) }
     case .edit(var entry):
+      if line.food.source == .photo {
+        let name = line.food.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        line.food.name = name.isEmpty ? entry.line.food.name : name
+      }
       entry.line = line
       entry.meal = meal
       entry.day = Day(time)

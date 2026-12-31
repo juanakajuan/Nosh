@@ -34,7 +34,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Nosh uses the camera to scan barcodes and nutrition labels.</string>
+	<string>Nosh uses the camera to scan barcodes and nutrition labels, and to photograph meals.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

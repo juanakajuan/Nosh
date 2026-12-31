@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FoodSource: String, Codable, Sendable {
-  case usda, restaurant, openFoodFacts, custom, recipe, quick
+  case usda, restaurant, openFoodFacts, custom, recipe, quick, photo
 }
 
 /// One way to measure a food. `scale` multiplies the food's base nutrients.
@@ -61,6 +61,15 @@ public struct Food: Codable, Hashable, Sendable, Identifiable {
       id: "quick:\(UUID().uuidString)", source: .quick,
       name: name.isEmpty ? "Quick add" : name, base: nutrients,
       servings: [Serving(label: "1 entry", scale: 1)])
+  }
+
+  /// An estimate from a photo. Unlike a quick add it is remembered, so it can be logged again.
+  public static func photo(name: String, nutrients: Nutrients) -> Food {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return Food(
+      id: "photo:\(UUID().uuidString)", source: .photo,
+      name: name.isEmpty ? "Photo estimate" : name, base: nutrients,
+      servings: [Serving(label: "1 portion", scale: 1)])
   }
 }
 

@@ -214,8 +214,11 @@ public struct KnownFood: Sendable, Identifiable {
   public func update(_ entry: Entry) {
     guard let record = record(entry.id) else { return }
     let oldDay = Day(key: record.dayKey)
+    // Only a change made here counts, so saving an older entry cannot bring back an old name.
+    let renamed = entry.line.food.source == .photo && record.value?.line.food != entry.line.food
     record.apply(entry)
     if let food = foodRecord(entry.line.food.id) {
+      if renamed { food.payload = encode(entry.line.food) }
       food.lastPortion = encode(entry.line.portion)
       cache(food)
     }

@@ -33,12 +33,17 @@ struct FoodPicker: View {
   @State private var packaged: [Food] = []
   @State private var packagedState = PackagedState.idle
   @State private var scanning = false
+  @State private var photo: PhotoStart?
   @State private var quickAdding = false
   @State private var creating = false
   @State private var didStart = false
   @FocusState private var focused: Bool
 
   private enum PackagedState { case idle, loading, failed }
+  private enum PhotoStart: Identifiable {
+    case request, picker
+    var id: Self { self }
+  }
   private var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
@@ -69,10 +74,12 @@ struct FoodPicker: View {
       case .search: focused = true
       case .scan: scanning = true
       case .quick: quickAdding = true
+      case .photo: photo = .request
       }
     }
     .onDisappear { session.finish() }
     .fullScreenCover(isPresented: $scanning) { ScannerView(session: session) }
+    .fullScreenCover(item: $photo) { MealPhotoView(session: session, closesLog: $0 == .request) }
     .sheet(isPresented: $quickAdding) { QuickAddView(session: session) }
     .sheet(isPresented: $creating) {
       FoodEditor(name: query) { food in session.add([FoodLine(food: food)], key: food.id) }
@@ -85,6 +92,7 @@ struct FoodPicker: View {
     ScrollView(.horizontal) {
       HStack(spacing: 8) {
         Button("Scan", systemImage: "barcode.viewfinder") { scanning = true }
+        if session.isDiary { Button("Photo", systemImage: "camera") { photo = .picker } }
         Button("Restaurants", systemImage: "storefront") { path.append(.restaurants) }
         if session.isDiary { Button("Quick add", systemImage: "bolt") { quickAdding = true } }
         Button("New food", systemImage: "square.and.pencil") { creating = true }
