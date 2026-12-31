@@ -128,3 +128,41 @@ let catalog = try! Catalog(
     #expect(food.portion(for: Phrase.part("2 slices test"))?.quantity == 2)
   }
 }
+
+extension CatalogTests {
+  @Test func correctionsPreserveOrderAndOtherMatches() async throws {
+    var meal = await catalog.review("150g mysteryxyz, eggs, two scoops of blueberries")
+    let eggs = try #require(meal.suggestions.first)
+    let missing = try #require(meal.issues.first)
+    let unsupported = try #require(meal.issues.last)
+    let berries = try #require(unsupported.food)
+    #expect(unsupported.part.unit == "scoop")
+    var chosen = unsupported.draft(for: berries)
+    chosen.portion.quantity = 0.5
+    meal.resolve(unsupported, with: chosen)
+    #expect(meal.issues == [missing])
+    let rice = try #require(await catalog.search("white rice").foods.first)
+    let replacement = missing.draft(for: rice)
+    #expect(replacement.portion.quantity == 150)
+    meal.resolve(missing, with: replacement)
+    #expect(meal.suggestions.map(\.line) == [replacement, eggs.line, chosen])
+    #expect(meal.issues.isEmpty)
+  }
+
+  @Test func repeatedIssuesAreIndependentAndCannotAddTwice() async throws {
+    var meal = await catalog.review("eggs, mysteryxyz, mysteryxyz")
+    let eggs = try #require(meal.suggestions.first)
+    let first = try #require(meal.issues.first)
+    let second = try #require(meal.issues.last)
+    meal.resolve(first, with: eggs.line)
+    #expect(meal.issues.count == 2)
+    let banana = try #require(await catalog.search("banana").foods.first)
+    meal.resolve(first, with: first.draft(for: banana))
+    meal.resolve(second, with: second.draft(for: banana))
+    #expect(meal.issues == [second])
+    meal.skip(second)
+    meal.resolve(second, with: FoodLine(food: try #require(await catalog.search("rice").foods.first)))
+    #expect(meal.issues.isEmpty)
+    #expect(meal.suggestions.map(\.id) == [eggs.id, banana.id])
+  }
+}
