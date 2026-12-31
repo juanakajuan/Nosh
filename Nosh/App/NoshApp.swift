@@ -1,10 +1,10 @@
-import NoshCore
 import SwiftUI
 import UserNotifications
 
 @main struct NoshApp: App {
   @State private var app: AppModel?
   @State private var failure: String?
+  @State private var pendingURL: URL?
   private let reminderTaps = ReminderDelegate()
 
   init() {
@@ -18,7 +18,7 @@ import UserNotifications
     WindowGroup {
       Group {
         if let app {
-          RootView().environment(app).preferredColorScheme(app.appearance.scheme).onOpenURL { app.open($0) }
+          RootView().environment(app).preferredColorScheme(app.appearance.scheme)
             .onReceive(NotificationCenter.default.publisher(for: ShortcutRoute.notification)) { _ in
               if let url = ShortcutRoute.consume() { app.open(url) }
             }
@@ -28,6 +28,9 @@ import UserNotifications
           Color.canvas.ignoresSafeArea()
         }
       }
+      .onOpenURL { url in
+        if let app { app.open(url) } else { pendingURL = url }
+      }
       .tint(.ink)
       .task {
         guard app == nil else { return }
@@ -36,6 +39,10 @@ import UserNotifications
           await DemoSeed.fillIfAsked(model)
           app = model
           DemoSeed.openIfAsked(model)
+          if let url = pendingURL {
+            pendingURL = nil
+            model.open(url)
+          }
           if let url = ShortcutRoute.consume() { model.open(url) }
         } catch { failure = String(describing: error) }
       }

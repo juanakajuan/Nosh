@@ -12,7 +12,8 @@ struct LogRequest: Identifiable {
 @Observable final class AppModel {
   let store: Store
   let catalog: Catalog
-  let reminders = Reminders()
+  let reminders: Reminders
+  let isDemo: Bool
   var day: Day = .today
   var request: LogRequest?
   var undo: UndoNotice?
@@ -40,19 +41,25 @@ struct LogRequest: Identifiable {
 
   init() throws {
     let demo = CommandLine.arguments.contains("-seedDemo")
+    isDemo = demo
     store = try Store(inMemory: demo)
     catalog = try Catalog(url: Bundle.main.url(forResource: "catalog", withExtension: "sqlite")!)
     defaults = demo ? UserDefaults(suiteName: "demo")! : .standard
-    goals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) } ?? Goals()
+    reminders = Reminders(defaults: defaults, isDemo: demo)
+    let savedGoals = defaults.data(forKey: "goals").flatMap { try? JSONDecoder().decode(Goals.self, from: $0) }
+    goals = savedGoals ?? Goals()
     mealsPerDay = Meal.first(defaults.object(forKey: "mealsPerDay") as? Int ?? 3).count
-    goalsAreSet = defaults.data(forKey: "goals") != nil
+    goalsAreSet = savedGoals != nil
     appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
     usdaKey = defaults.string(forKey: "usdaKey") ?? ""
     store.onChange = { [weak self] in self?.updateWidget() }
     updateWidget()
   }
 
-  func updateWidget() { WidgetFeed.push(log: store.log(.today), goals: goals) }
+  func updateWidget() {
+    guard !isDemo else { return }
+    WidgetFeed.push(log: store.log(.today), goals: goals)
+  }
 
   /// Meals to choose from on a day: those shown, plus one more.
   func mealChoices(on day: Day) -> [Meal] { Meal.first(store.log(day).meals(usual: mealsPerDay).count + 1) }
@@ -80,14 +87,17 @@ struct LogRequest: Identifiable {
 
   /// nosh://log, nosh://scan and nosh://quick, optionally with ?meal=2.
   func open(_ url: URL) {
+    guard url.scheme?.lowercased() == "nosh" else { return }
+    let start: LogRequest.Start
+    switch url.host() {
+    case "log": start = .search
+    case "scan": start = .scan
+    case "quick": start = .quick
+    default: return
+    }
     let meal = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
       .first { $0.name == "meal" }?.value.flatMap { Meal(key: $0) }
     day = .today
-    switch url.host() {
-    case "log": startLogging(.search, meal: meal)
-    case "scan": startLogging(.scan, meal: meal)
-    case "quick": startLogging(.quick, meal: meal)
-    default: break
-    }
+    startLogging(start, meal: meal)
   }
 }

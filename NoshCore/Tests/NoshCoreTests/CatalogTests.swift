@@ -16,14 +16,24 @@ let catalog = try! Catalog(
     #expect(top.contains { $0.hasPrefix(expected) }, "\(query): \(top)")
   }
 
+  @Test func restaurantFilterPreservesMatchesAndOrder() {
+    for query in ["", " ", "---", "chi", "CHÍCK fil", "McDonald’s", "co be", "sbux", "no such chain"] {
+      let expected = catalog.restaurants.filter {
+        query.isEmpty || SearchText.words($0.name).joined().contains(SearchText.words(query).joined())
+      }
+      #expect(catalog.restaurants(matching: query) == expected, "Query: \(query)")
+    }
+  }
+
   @Test func namingAChainOffersItsMenu() async {
     let results = await catalog.search("chickfila")
     #expect(results.restaurant?.name == "Chick-fil-A")
     #expect(results.foods.count > 20)
   }
 
-  @Test func oneChainCoversTheWholeOrder() async {
+  @Test func oneChainCoversTheWholeOrder() async throws {
     let order = await catalog.breakdown("chick-fil-a chicken sandwich, medium waffle fries and a medium coke")
+    try #require(order.count == 3)
     #expect(order.map(\.line.food.brand) == ["Chick-fil-A", "Chick-fil-A", "Chick-fil-A"], "\(order.map(\.line.food.name))")
     #expect(order[1].line.food.name == "Waffle Potato Fries, Medium")
     #expect(order[2].line.nutrients.calories == 190)
@@ -34,10 +44,12 @@ let catalog = try! Catalog(
     #expect(await catalog.breakdown("banana").isEmpty)
   }
 
-  @Test func amountsCarryIntoTheLog() async {
+  @Test func amountsCarryIntoTheLog() async throws {
     let lines = await catalog.breakdown("2 eggs, 150g white rice")
-    #expect(lines.count == 2)
-    #expect(await catalog.breakdown("eggs, toast")[1].line.food.name.hasPrefix("Bread, white"))
+    try #require(lines.count == 2)
+    let eggsToast = await catalog.breakdown("eggs, toast")
+    try #require(eggsToast.count == 2)
+    #expect(eggsToast[1].line.food.name.hasPrefix("Bread, white"))
     #expect(lines[0].line.portion.quantity == 2)
     #expect(lines[1].line.portion.grams == 150)
   }
@@ -47,9 +59,10 @@ let catalog = try! Catalog(
     #expect(order.map(\.line.food.name) == ["Chicken Sandwich", "Waffle Potato Fries, Medium", "Coca Cola, Medium"])
   }
 
-  @Test func genericWordsPreferGenericFoods() async {
+  @Test func genericWordsPreferGenericFoods() async throws {
     for query in ["fries", "milk", "rice", "chicken breast", "coffee"] {
-      #expect(await catalog.search(query).foods.first?.brand == nil, "\(query)")
+      let first = try #require(await catalog.search(query).foods.first, "\(query)")
+      #expect(first.brand == nil, "\(query)")
     }
   }
 }

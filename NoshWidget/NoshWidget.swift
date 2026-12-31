@@ -39,9 +39,9 @@ private struct TodayEntry: TimelineEntry {
   let date: Date
   let snapshot: WidgetSnapshot
 
-  var remaining: Double { snapshot.goals.calories - snapshot.calories }
-  var isOver: Bool { remaining < 0 }
-  var absRemainingText: String { abs(remaining).formatted(.number.precision(.fractionLength(0))) }
+  var roundedRemaining: Int { Int((snapshot.goals.calories - snapshot.calories).rounded()) }
+  var isOver: Bool { roundedRemaining < 0 }
+  var absRemainingText: String { abs(roundedRemaining).formatted(.number) }
 }
 
 private struct TodayProvider: TimelineProvider {
@@ -97,27 +97,31 @@ private struct WidgetMacroBar: View {
         (.carbs, snapshot.carbs * Macro.carbs.caloriesPerGram),
         (.fat, snapshot.fat * Macro.fat.caloriesPerGram),
       ]
-      let sum = max(parts.map(\.1).reduce(0, +), 1)
+      let activeParts = parts.filter { $0.1 > 0 }
+      let sum = activeParts.map(\.1).reduce(0, +)
       let goal = max(snapshot.goals.calories, 1)
       let filled = geo.size.width * min(max(snapshot.calories, 0) / goal, 1)
       let gap: CGFloat = 1.5
-      let available = max(0, filled - gap * 2)
+      let available = max(0, filled - gap * CGFloat(max(activeParts.count - 1, 0)))
 
       ZStack(alignment: .leading) {
         Capsule().fill(Color.widgetTrack)
         if filled > 0 {
-          HStack(spacing: gap) {
-            ForEach(parts, id: \.0) { macro, calories in
-              let width = available * (calories / sum)
-              if width > 0 {
+          if sum > 0 {
+            HStack(spacing: gap) {
+              ForEach(activeParts, id: \.0) { macro, calories in
                 Rectangle()
                   .fill(macro.widgetTint)
-                  .frame(width: width)
+                  .frame(width: available * (calories / sum))
               }
             }
+            .frame(width: filled, alignment: .leading)
+            .clipShape(.capsule)
+          } else {
+            Capsule()
+              .fill(Color.widgetInk)
+              .frame(width: filled)
           }
-          .frame(width: filled, alignment: .leading)
-          .clipShape(.capsule)
         }
       }
     }
@@ -126,24 +130,30 @@ private struct WidgetMacroBar: View {
 }
 
 private struct TodayWidgetView: View {
+  private static let logURL = URL(string: "nosh://log")!
+  private static let scanURL = URL(string: "nosh://scan")!
+
   @Environment(\.widgetFamily) private var family
   let entry: TodayEntry
 
   var body: some View {
-    switch family {
-    case .systemSmall:
-      smallView
-    case .systemMedium:
-      mediumView
-    case .accessoryCircular:
-      circularView
-    case .accessoryRectangular:
-      rectangularView
-    case .accessoryInline:
-      inlineView
-    default:
-      smallView
+    Group {
+      switch family {
+      case .systemSmall:
+        smallView
+      case .systemMedium:
+        mediumView
+      case .accessoryCircular:
+        circularView
+      case .accessoryRectangular:
+        rectangularView
+      case .accessoryInline:
+        inlineView
+      default:
+        smallView
+      }
     }
+    .widgetURL(Self.logURL)
   }
 
   private var smallView: some View {
@@ -161,20 +171,17 @@ private struct TodayWidgetView: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
-        Link(destination: URL(string: "nosh://log")!) {
-          Image(systemName: "plus")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Color.widgetCanvas)
-            .frame(width: 44, height: 44)
-            .background(Color.widgetInk, in: .circle)
-        }
-        .accessibilityLabel("Log food")
+        Image(systemName: "plus")
+          .font(.system(size: 18, weight: .semibold))
+          .foregroundStyle(Color.widgetCanvas)
+          .frame(width: 44, height: 44)
+          .background(Color.widgetInk, in: .circle)
+          .accessibilityHidden(true)
       }
       Spacer(minLength: 0)
       WidgetMacroBar(snapshot: entry.snapshot, height: 6)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var mediumView: some View {
@@ -204,14 +211,14 @@ private struct TodayWidgetView: View {
       }
 
       HStack(spacing: 8) {
-        Link(destination: URL(string: "nosh://log")!) {
+        Link(destination: Self.logURL) {
           Text("Log food")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.widgetCanvas)
             .frame(maxWidth: .infinity, minHeight: 36)
             .background(Color.widgetInk, in: .capsule)
         }
-        Link(destination: URL(string: "nosh://scan")!) {
+        Link(destination: Self.scanURL) {
           Text("Scan")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.widgetInk)
@@ -221,7 +228,6 @@ private struct TodayWidgetView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private func macroLine(_ macro: Macro, eaten: Double, goal: Double) -> some View {
@@ -249,7 +255,6 @@ private struct TodayWidgetView: View {
         .lineLimit(1)
     }
     .gaugeStyle(.accessoryCircularCapacity)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var rectangularView: some View {
@@ -268,13 +273,11 @@ private struct TodayWidgetView: View {
         .minimumScaleFactor(0.6)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .widgetURL(URL(string: "nosh://log")!)
   }
 
   private var inlineView: some View {
     Text("\(entry.absRemainingText) calories \(entry.isOver ? "over" : "left")")
       .monospacedDigit()
-      .widgetURL(URL(string: "nosh://log")!)
   }
 }
 

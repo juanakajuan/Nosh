@@ -130,11 +130,15 @@ struct FoodEditor: View {
   }
 
   private func save() {
-    var servings = [Serving(label: serving.isEmpty ? "1 serving" : serving, scale: 1, grams: grams)]
-    if let grams, grams > 0, serving != "1 g" { servings.append(Serving(label: "1 g", scale: 1 / grams, grams: 1)) }
+    let cleanServing = serving.trimmingCharacters(in: .whitespaces)
+    let cleanBrand = brand.trimmingCharacters(in: .whitespaces)
+    let cleanBarcode = barcode.filter(\.isNumber)
+    var servings = [Serving(label: cleanServing.isEmpty ? "1 serving" : cleanServing, scale: 1, grams: grams)]
+    if let grams, grams > 0, cleanServing != "1 g" { servings.append(Serving(label: "1 g", scale: 1 / grams, grams: 1)) }
     let food = Food(
       id: original?.source == .custom ? original!.id : "custom:\(UUID().uuidString)", source: .custom,
-      name: name.trimmingCharacters(in: .whitespaces), brand: brand.isEmpty ? nil : brand, barcode: barcode.isEmpty ? nil : barcode,
+      name: name.trimmingCharacters(in: .whitespaces), brand: cleanBrand.isEmpty ? nil : cleanBrand,
+      barcode: cleanBarcode.isEmpty ? nil : cleanBarcode,
       base: Nutrients(
         calories: calories ?? 0, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0, fiber: fiber, sugar: sugar,
         saturatedFat: saturatedFat, sodium: sodium, cholesterol: cholesterol, potassium: potassium),
@@ -159,7 +163,10 @@ struct QuickAddView: View {
   private var fromMacros: Double { (protein ?? 0) * 4 + (carbs ?? 0) * 4 + (fat ?? 0) * 9 }
   private var total: Double { calories ?? fromMacros }
   private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
-  private var isValid: Bool { total > 0 && total < 20_000 }
+  private var isValid: Bool {
+    total > 0 && total < 20_000
+      && [protein, carbs, fat].allSatisfy { ($0 ?? 0) >= 0 && ($0 ?? 0) < 10_000 }
+  }
   private var nutrients: Nutrients { Nutrients(calories: total, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0) }
 
   var body: some View {
@@ -183,7 +190,7 @@ struct QuickAddView: View {
       .plainRows()
       .safeAreaInset(edge: .bottom) {
         Button("Add to \(session.meal.name)") {
-          let food = Food.quick(name: name, nutrients: nutrients)
+          let food = Food.quick(name: trimmedName, nutrients: nutrients)
           session.add([FoodLine(food: food)], key: food.id)
           dismiss()
         }

@@ -1,4 +1,3 @@
-import NoshCore
 import SwiftUI
 
 struct RootView: View {

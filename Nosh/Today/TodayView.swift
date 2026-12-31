@@ -182,12 +182,21 @@ private struct WeekStrip: View {
     return (0..<7).map { start.adding($0) }
   }
 
+  private func weekIndex(for day: Day) -> Int {
+    let cal = Calendar.current
+    let weekday = cal.component(.weekday, from: Day.today.date)
+    let offset = (weekday - cal.firstWeekday + 7) % 7
+    let currentWeekStart = Day.today.adding(-offset).date
+    let deltaDays = cal.dateComponents([.day], from: currentWeekStart, to: day.date).day ?? 0
+    return max(-104, min(0, Int(floor(Double(deltaDays) / 7.0))))
+  }
+
   var body: some View {
     ScrollView(.horizontal) {
       LazyHStack(spacing: 0) {
         ForEach(-104...0, id: \.self) { week in
           HStack(spacing: 0) {
-            ForEach(days(week)) { day in cell(day) }
+            ForEach(app.store.logs(days(week))) { log in cell(log) }
           }
           .padding(.horizontal, 12).containerRelativeFrame(.horizontal)
         }
@@ -196,12 +205,17 @@ private struct WeekStrip: View {
     }
     .scrollTargetBehavior(.paging).scrollPosition(id: $week).scrollIndicators(.hidden)
     .defaultScrollAnchor(.trailing)
+    .onChange(of: app.day) { _, newDay in
+      let target = weekIndex(for: newDay)
+      if week != target { withAnimation(.snappy) { week = target } }
+    }
     .frame(height: 76).dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
-  private func cell(_ day: Day) -> some View {
+  private func cell(_ log: DayLog) -> some View {
+    let day = log.day
     let selected = day == app.day
-    let filled = min(app.store.log(day).total.calories / max(app.goals.calories, 1), 1)
+    let filled = min(log.total.calories / max(app.goals.calories, 1), 1)
     return Button { withAnimation(.snappy) { app.day = day } } label: {
       VStack(spacing: 6) {
         Text(day.date.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(Color.inkSecondary)

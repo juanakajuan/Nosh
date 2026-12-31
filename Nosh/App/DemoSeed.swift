@@ -1,5 +1,5 @@
+import Foundation
 import NoshCore
-import SwiftUI
 
 /// Launch arguments for screenshots: `-seedDemo` fills an in-memory diary, `-url nosh://log` opens a screen.
 enum DemoSeed {
