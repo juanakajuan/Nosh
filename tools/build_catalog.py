@@ -6,6 +6,8 @@ Stdlib-only. Downloads & caches:
   - USDA FoodData Central SR Legacy foods (2018-04)
   - NYC MenuStat restaurant nutrition data (year=2018)
 
+Applies reviewed per-serving facts from restaurant_facts.csv (see README).
+
 Outputs:
   Nosh/Resources/catalog.sqlite
 """
@@ -921,6 +923,42 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
     return records, chain_prefixes_for(brands)
 
 
+def refresh_restaurants(records: list[dict], facts: Path) -> None:
+    # Match exact MenuStat identities so sizes, kids' meals and modifiers stay distinct.
+    remaining = {(r["brand"], r["name"]): r for r in records}
+    with facts.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            identity = row["brand"], row["name"]
+            item = remaining.pop(identity, None)
+            if item is None:
+                raise ValueError(f"Unknown or repeated restaurant item: {identity}")
+            year = int(row["guide_year"])
+            if year not in (2025, 2026):
+                raise ValueError(f"Unexpected guide year for {identity}")
+
+            label = row["serving"]
+            amount, unit = label.split(" ", 1)
+            quantity = parse_float(amount)
+            if not quantity or quantity <= 0 or unit not in ("g", "oz", "fl oz", "tortilla"):
+                raise ValueError(f"Invalid serving for {identity}: {label}")
+            serving = {"label": label, "scale": 1.0}
+            if unit in ("g", "oz"):
+                serving["grams"] = round(quantity * (28.349523125 if unit == "oz" else 1), 2)
+
+            # Replace the entire nutrient panel. Never inherit values for the old portion.
+            nutrients = {"potassium": None}
+            for field in ("kcal", "protein", "carbs", "fat", "fiber", "sugar", "satfat", "sodium", "cholesterol"):
+                value = parse_float(row[field])
+                if row[field] == "" and field not in ("kcal", "protein", "carbs", "fat"):
+                    nutrients[field] = None
+                elif value is None or value < 0:
+                    raise ValueError(f"Invalid {field} for {identity}")
+                else:
+                    nutrients[field] = value
+            item.update(nutrients, guide_year=year, servings=json.dumps([serving], separators=(",", ":")))
+    print(f"  Restaurant guide updates: {len(records) - len(remaining)}")
+
+
 def write_db(out_path: Path, rows: list[dict]) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = out_path.with_suffix(".sqlite.tmp")
@@ -943,7 +981,7 @@ def write_db(out_path: Path, rows: list[dict]) -> None:
               kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
               fiber REAL, sugar REAL, satfat REAL, sodium REAL, cholesterol REAL, potassium REAL,
               servings TEXT NOT NULL,
-              rank REAL NOT NULL
+              rank REAL NOT NULL, guide_year INTEGER
             );
             CREATE VIRTUAL TABLE food_fts USING fts5(
               name, brand,
@@ -962,15 +1000,15 @@ def write_db(out_path: Path, rows: list[dict]) -> None:
               key, source, name, brand, category,
               kcal, protein, carbs, fat,
               fiber, sugar, satfat, sodium, cholesterol, potassium,
-              servings, rank
+              servings, rank, guide_year
             ) VALUES (
               :key, :source, :name, :brand, :category,
               :kcal, :protein, :carbs, :fat,
               :fiber, :sugar, :satfat, :sodium, :cholesterol, :potassium,
-              :servings, :rank
+              :servings, :rank, :guide_year
             )
             """,
-            rows,
+            ({"guide_year": None, **row} for row in rows),
         )
 
         conn.execute(
@@ -986,7 +1024,7 @@ def write_db(out_path: Path, rows: list[dict]) -> None:
             """
         )
 
-        conn.execute("PRAGMA user_version=1")
+        conn.execute("PRAGMA user_version=2")
         conn.execute("INSERT INTO food_fts(food_fts) VALUES('optimize')")
         conn.execute("ANALYZE")
         conn.commit()
@@ -1040,6 +1078,8 @@ def main() -> int:
     print("Loading MenuStat ...")
     menu_rows, chain_prefixes = load_menustat(menu, drops)
     print(f"  MenuStat kept: {len(menu_rows)} rows ({len(chain_prefixes)} dedup prefixes)")
+
+    refresh_restaurants(menu_rows, ROOT / "tools" / "restaurant_facts.csv")
 
     print("Loading FNDDS ...")
     fndds_rows = load_fndds(fndds, drops)

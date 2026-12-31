@@ -23,19 +23,21 @@ public struct Food: Codable, Hashable, Sendable, Identifiable {
   public var name: String
   public var brand: String?
   public var category: String?
+  public var restaurantGuideYear: Int?
   public var barcode: String?
   public var base: Nutrients
   public private(set) var servings: [Serving]
 
   public init(
     id: String, source: FoodSource, name: String, brand: String? = nil, category: String? = nil,
-    barcode: String? = nil, base: Nutrients, servings: [Serving]
+    barcode: String? = nil, base: Nutrients, servings: [Serving], restaurantGuideYear: Int? = nil
   ) {
     self.id = id
     self.source = source
     self.name = name
     self.brand = brand
     self.category = category
+    self.restaurantGuideYear = restaurantGuideYear
     self.barcode = barcode
     self.base = base
     self.servings = servings.isEmpty ? [Serving(label: "1 serving", scale: 1)] : servings
@@ -48,6 +50,7 @@ public struct Food: Codable, Hashable, Sendable, Identifiable {
     name = try c.decode(String.self, forKey: .name)
     brand = try c.decodeIfPresent(String.self, forKey: .brand)
     category = try c.decodeIfPresent(String.self, forKey: .category)
+    restaurantGuideYear = try c.decodeIfPresent(Int.self, forKey: .restaurantGuideYear)
     barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
     base = try c.decode(Nutrients.self, forKey: .base)
     let decoded = try c.decode([Serving].self, forKey: .servings)

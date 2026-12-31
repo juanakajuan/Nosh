@@ -58,8 +58,8 @@ def main() -> int:
         if integrity != "ok":
             fail(f"PRAGMA integrity_check failed: {integrity}")
         uv = conn.execute("PRAGMA user_version").fetchone()[0]
-        if uv != 1:
-            fail(f"Expected user_version=1, got {uv}")
+        if uv != 2:
+            fail(f"Expected user_version=2, got {uv}")
         jm = conn.execute("PRAGMA journal_mode").fetchone()[0]
         if jm.lower() != "delete":
             fail(f"Expected journal_mode=delete, got {jm}")
@@ -76,6 +76,16 @@ def main() -> int:
             fail(f"Expected restaurant > 20000, got {rest_cnt}")
         if brand_cnt < 90:
             fail(f"Expected brands >= 90, got {brand_cnt}")
+
+        coverage = conn.execute("""
+            SELECT brand, guide_year, count(*) FROM food
+            WHERE guide_year IS NOT NULL GROUP BY brand, guide_year ORDER BY brand
+        """).fetchall()
+        expected = [("Chick-fil-A", 2026, 40), ("Chipotle", 2025, 25),
+                    ("In-N-Out Burger", 2026, 13), ("Panda Express", 2026, 27)]
+        if list(map(tuple, coverage)) != expected:
+            fail(f"Unexpected restaurant guide coverage: {list(map(tuple, coverage))}")
+        print(f"Restaurant guide coverage: {expected}")
 
         # Macros & servings validation
         bad_macros = conn.execute(
@@ -159,7 +169,7 @@ def main() -> int:
         if not (70 <= ekcal <= 90):
             fail(f"Spot check egg default kcal out of range: {ekcal:.1f}")
 
-        # 3. Chick-fil-A "Waffle Potato Fries, Medium" = 360 kcal, 18 fat, 43 carbs, 5 protein
+        # 3. Chick-fil-A "Waffle Potato Fries, Medium" = 420 kcal, 24 fat, 45 carbs, 5 protein
         cfa = conn.execute(
             """
             SELECT brand, name, kcal, fat, carbs, protein
@@ -170,7 +180,7 @@ def main() -> int:
         if not cfa:
             fail("Spot check: Chick-fil-A Waffle Potato Fries, Medium not found")
         print(f"Spot check CFA fries: {cfa['brand']} - {cfa['name']} | kcal={cfa['kcal']} F={cfa['fat']} C={cfa['carbs']} P={cfa['protein']}")
-        if (cfa["kcal"], cfa["fat"], cfa["carbs"], cfa["protein"]) != (360, 18, 43, 5):
+        if (cfa["kcal"], cfa["fat"], cfa["carbs"], cfa["protein"]) != (420, 24, 45, 5):
             fail(f"Spot check CFA fries mismatch: {dict(cfa)}")
 
         # 4. McDonald's has an item containing "Big Mac"

@@ -120,7 +120,7 @@ public actor Catalog {
   // MARK: Matching
 
   private static let columns =
-    "key, source, name, brand, category, kcal, protein, carbs, fat, fiber, sugar, satfat, sodium, cholesterol, potassium, servings, rank"
+    "key, source, name, brand, category, kcal, protein, carbs, fat, fiber, sugar, satfat, sodium, cholesterol, potassium, servings, rank, guide_year"
 
   private func match(_ text: String, brand: String?, limit: Int, loose: Bool = true) -> [Food] {
     let words = SearchText.contentWords(text)
@@ -242,7 +242,7 @@ public actor Catalog {
         calories: number(row, 5) ?? 0, protein: number(row, 6) ?? 0, carbs: number(row, 7) ?? 0,
         fat: number(row, 8) ?? 0, fiber: number(row, 9), sugar: number(row, 10), saturatedFat: number(row, 11),
         sodium: number(row, 12), cholesterol: number(row, 13), potassium: number(row, 14)),
-      servings: servings)
+      servings: servings, restaurantGuideYear: number(row, 17).map(Int.init))
   }
 }
 

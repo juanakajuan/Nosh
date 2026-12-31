@@ -16,6 +16,28 @@ let catalog = try! Catalog(
     #expect(top.contains { $0.hasPrefix(expected) }, "\(query): \(top)")
   }
 
+  @Test func guideFactsSurviveSearchAndDiaryEncoding() async throws {
+    let fries = try #require(await catalog.search("medium fries chick-fil-a").foods.first)
+    #expect(fries.id == "menu:12690")
+    #expect(fries.restaurantGuideYear == 2026)
+    #expect(fries.base.calories == 420)
+    #expect(fries.defaultPortion.grams == 125)
+    #expect(fries.base.potassium == nil)
+    let saved = try JSONEncoder().encode(fries)
+    #expect(try JSONDecoder().decode(Food.self, from: saved) == fries)
+
+    let menu = await catalog.menu("Chipotle")
+    let queso = try #require(menu.first { $0.id == "menu:171432" })
+    #expect(queso.restaurantGuideYear == 2025)
+    #expect(queso.base.fiber == nil)
+    #expect(queso.defaultPortion.grams == 226.8)
+    let salsa = try #require(menu.first { $0.id == "menu:13050" })
+    #expect(salsa.defaultPortion.grams == nil)
+    #expect(salsa.base.fiber == 0)
+    let legacy = try #require(menu.first { $0.id == "menu:13032" })
+    #expect(legacy.restaurantGuideYear == nil)
+  }
+
   @Test func restaurantFilterPreservesMatchesAndOrder() {
     for query in ["", " ", "---", "chi", "CHÍCK fil", "McDonald’s", "co be", "sbux", "no such chain"] {
       let expected = catalog.restaurants.filter {

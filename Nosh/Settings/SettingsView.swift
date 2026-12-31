@@ -69,7 +69,7 @@ struct SettingsView: View {
           TextField("USDA API key (optional)", text: $app.usdaKey).autocorrectionDisabled().textInputAutocapitalization(.never).font(.number).frame(minHeight: 48).row()
           Text("A free key from fdc.nal.usda.gov raises the hourly limit for packaged product search. Nosh works without one.")
             .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row()
-          Text("Foods come from USDA FoodData Central, NYC Health MenuStat (restaurant menus, 2018) and Open Food Facts, which is shared under the Open Database License. Searches for packaged products and barcodes go to Open Food Facts and USDA. Your diary stays on this phone.")
+          Text("Foods come from USDA FoodData Central, NYC Health MenuStat (2018), selected US restaurant nutrition guides (2025 or checked in 2026) and Open Food Facts, which is shared under the Open Database License. Searches for packaged products and barcodes go to Open Food Facts and USDA. Your diary stays on this phone.")
             .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row(.hidden)
         } header: { SectionLabel("Food data") }
       }
