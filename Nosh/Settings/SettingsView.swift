@@ -61,6 +61,11 @@ struct SettingsView: View {
           Button("Erase everything", role: .destructive) { erasing = true }.foregroundStyle(Color.over).frame(minHeight: 48).row()
         } header: { SectionLabel("Your data") }
         Section {
+          GeminiKeyField(key: $app.geminiKey).frame(minHeight: 48).row()
+          Text("Photos you estimate are sent to Google. On Google's free tier it may use them to improve its products. Google AI Pro and Ultra include monthly API credit.")
+            .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row(.hidden)
+        } header: { SectionLabel("Photo estimates") }
+        Section {
           TextField("USDA API key (optional)", text: $app.usdaKey).autocorrectionDisabled().textInputAutocapitalization(.never).font(.number).frame(minHeight: 48).row()
           Text("A free key from fdc.nal.usda.gov raises the hourly limit for packaged product search. Nosh works without one.")
             .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 10).row()

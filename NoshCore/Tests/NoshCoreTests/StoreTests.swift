@@ -39,6 +39,23 @@ private let egg = Food(
     #expect(store.suggestions(for: Meal(1), now: day.adding(90).date, limit: 1).first?.id == egg.id)
   }
 
+  @Test func renamingALoggedPhotoFoodFollowsIntoSearch() {
+    let food = Food.photo(name: "Noodle bowl", nutrients: Nutrients(calories: 600, protein: 25, carbs: 70, fat: 22))
+    let first = store.add([FoodLine(food: food)], to: Meal(1), on: day)[0]
+    #expect(store.searchKnown("noodle").map(\.id) == [food.id])
+    var renamed = store.add([FoodLine(food: food)], to: Meal(2), on: day)[0]
+    renamed.line.food.name = "Beef pho"
+    store.update(renamed)
+    #expect(store.log(day).entries(in: Meal(2)).map(\.line.food.name) == ["Beef pho"])
+    #expect(store.searchKnown("pho").map(\.food.name) == ["Beef pho"])
+    #expect(store.searchKnown("noodle").isEmpty)
+
+    var older = first
+    older.meal = Meal(3)
+    store.update(older)
+    #expect(store.searchKnown("pho").map(\.id) == [food.id])
+  }
+
   @Test func deleteAndRestoreRoundTrips() {
     let added = store.add([FoodLine(food: egg)], to: Meal(2), on: day)
     store.delete(added)

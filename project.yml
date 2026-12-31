@@ -39,7 +39,7 @@ targets:
         UILaunchScreen:
           UIColorName: Canvas
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSCameraUsageDescription: Nosh uses the camera to scan barcodes and nutrition labels.
+        NSCameraUsageDescription: Nosh uses the camera to scan barcodes and nutrition labels, and to photograph meals.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: app.nosh.ios

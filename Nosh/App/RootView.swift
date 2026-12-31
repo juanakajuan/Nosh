@@ -34,7 +34,7 @@ struct RootView: View {
   }
 }
 
-/// Always on screen: one tap to type a food, one tap to scan.
+/// Always on screen: one tap to type a food, one to photograph it, one to scan.
 struct LogBar: View {
   @Environment(AppModel.self) private var app
   var body: some View {
@@ -48,6 +48,10 @@ struct LogBar: View {
         .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(.rect)
       }
       .accessibilityLabel("Log food")
+      Button { app.startLogging(.photo) } label: {
+        Image(systemName: "camera").font(.title3).frame(width: 52).frame(maxHeight: .infinity).contentShape(.rect)
+      }
+      .accessibilityLabel("Photograph a meal")
       Button { app.startLogging(.scan) } label: {
         Image(systemName: "barcode.viewfinder").font(.title3).frame(width: 56).frame(maxHeight: .infinity).contentShape(.rect)
       }

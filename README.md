@@ -22,6 +22,9 @@ Launch with `-seedDemo` for a filled, in-memory diary, and `-url nosh://scan` to
 | USDA FNDDS and SR Legacy | 13,012 everyday foods | in the app, works offline |
 | NYC Health MenuStat | 26,486 items from 96 US chains, **published in 2018** | in the app, works offline |
 | Open Food Facts, then USDA Branded | packaged products and barcodes | looked up online, then remembered |
+| Google Gemini | estimates for a photographed meal | estimated online from the photo, then remembered |
+
+Photo estimates need your own [Gemini API key](https://aistudio.google.com/apikey), entered in the app and kept in the Keychain. Everything else works without one.
 
 `python3 tools/build_catalog.py` rebuilds `Nosh/Resources/catalog.sqlite`, and `python3 tools/check_catalog.py` checks it.
 
