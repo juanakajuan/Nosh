@@ -49,70 +49,76 @@ public struct ProductLookup: Sendable {
   }
 
   /// Packaged products by name, for when local results are not enough.
-  public func search(_ query: String, limit: Int = 20) async throws -> [Food] {
+  /// If the first response has usable rows, publish them while the other request finishes.
+  public func search(
+    _ query: String, limit: Int = 20,
+    onPartial: (@Sendable ([Food]) async -> Void)? = nil
+  ) async throws -> [Food] {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, limit > 0 else { return [] }
 
     let pageSize = max(limit, 10)
-    let results = await withTaskGroup(of: (foods: [Food]?, error: Error?).self) { group in
+    return try await withThrowingTaskGroup(of: Result<[Food], Error>.self) { group in
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.offSearchURL(query: trimmed, pageSize: pageSize)) else {
-            return ([], nil)
-          }
-          return (try Self.openFoodFactsHits(data), nil)
-        } catch {
-          return (nil, error)
-        }
+          let data = try await fetch(offSearchURL(query: trimmed, pageSize: pageSize))
+          return .success(try data.map(Self.openFoodFactsHits) ?? [])
+        } catch { return .failure(error) }
       }
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.usdaSearchURL(query: trimmed, pageSize: pageSize)) else {
-            return ([], nil)
-          }
-          return (try Self.usdaFoods(data), nil)
-        } catch {
-          return (nil, error)
-        }
+          let data = try await fetch(usdaSearchURL(query: trimmed, pageSize: pageSize))
+          return .success(try data.map(Self.usdaFoods) ?? [])
+        } catch { return .failure(error) }
       }
 
       var combined: [Food] = []
-      var errors: [Error] = []
-      var successes = 0
-      for await item in group {
-        if let foods = item.foods {
-          successes += 1
+      var displayed: [Food] = []
+      var firstError: Error?
+      for try await response in group {
+        try Task.checkCancellation()
+        switch response {
+        case .success(let foods):
           combined.append(contentsOf: foods)
-        } else if let error = item.error {
-          errors.append(error)
+          if !group.isEmpty, let onPartial {
+            // Reserve space for the second provider without moving a row under a tap.
+            displayed = rankedProducts(foods, query: trimmed, limit: max(1, limit / 2))
+            if !displayed.isEmpty { await onPartial(displayed) }
+          }
+        case .failure(let error):
+          if let firstError { throw firstError }
+          firstError = error
         }
       }
-      return (combined, errors, successes)
+      return rankedProducts(combined, query: trimmed, limit: limit, keeping: displayed)
     }
+  }
 
-    if results.2 == 0, let firstError = results.1.first { throw firstError }
-
+  private func rankedProducts(_ foods: [Food], query: String, limit: Int, keeping displayed: [Food] = []) -> [Food] {
     var seenBarcodes: Set<String> = []
-    var seenIDs: Set<String> = []
+    var seenIDs = Set(displayed.map(\.id))
+    for food in displayed {
+      if let barcode = food.barcode, !barcode.isEmpty { seenBarcodes.formUnion(Barcode.variants(barcode)) }
+    }
     var unique: [Food] = []
-    for food in results.0 {
+    for food in foods {
+      guard !seenIDs.contains(food.id) else { continue }
       if let barcode = food.barcode, !barcode.isEmpty {
         let variants = Barcode.variants(barcode)
         if !seenBarcodes.isDisjoint(with: variants) { continue }
         seenBarcodes.formUnion(variants)
-      } else if !seenIDs.insert(food.id).inserted {
-        continue
       }
+      seenIDs.insert(food.id)
       unique.append(food)
     }
 
-    let queryWords = SearchText.contentWords(trimmed)
+    let queryWords = SearchText.contentWords(query)
     let ranked = unique.enumerated().sorted { lhs, rhs in
       let lScore = matchCount(food: lhs.element, queryWords: queryWords)
       let rScore = matchCount(food: rhs.element, queryWords: queryWords)
       return lScore != rScore ? lScore > rScore : lhs.offset < rhs.offset
     }
-    return Array(ranked.prefix(limit).map(\.element))
+    return displayed + ranked.prefix(limit - displayed.count).map(\.element)
   }
 
   static func openFoodFactsProduct(_ data: Data) throws -> Food? {
