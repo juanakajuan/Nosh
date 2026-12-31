@@ -1,8 +1,12 @@
 import NoshCore
+import os
 import PhotosUI
 import SwiftUI
 import Vision
 import VisionKit
+
+private let scannerLogger = Logger(subsystem: "app.nosh.ios", category: "Scanner")
+private var canUseCameraScanner: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
 
 /// Scan, see the food, add it, scan the next one. The camera never closes in between.
 struct ScannerView: View {
@@ -18,7 +22,7 @@ struct ScannerView: View {
   let session: LogSession
   @State private var phase = Phase.scanning
   @State private var typed = ""
-  @State private var typing = !DataScannerViewController.isSupported
+  @State private var typing = !canUseCameraScanner
   @State private var creating: String?
   @State private var adjusting: FoodLine?
   @FocusState private var focused: Bool
@@ -26,7 +30,7 @@ struct ScannerView: View {
   var body: some View {
     ZStack(alignment: .bottom) {
       Color.black.ignoresSafeArea()
-      if DataScannerViewController.isSupported {
+      if canUseCameraScanner {
         CameraScanner(mode: .barcode, isActive: phase == .scanning && !typing, onBarcode: look).ignoresSafeArea()
         RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(phase == .scanning ? 0.9 : 0.25), lineWidth: 2)
           .frame(height: 170).padding(.horizontal, 44).frame(maxHeight: .infinity).allowsHitTesting(false)
@@ -63,7 +67,7 @@ struct ScannerView: View {
           HStack {
             TextField("Barcode number", text: $typed).keyboardType(.numberPad).font(.figure).focused($focused)
               .padding(.horizontal, 14).frame(minHeight: 52).background(Color.raised, in: .rect(cornerRadius: 12))
-            Button("Find") { focused = false; look(typed) }.fontWeight(.semibold).disabled(typed.filter(\.isNumber).count < 6)
+            Button("Find") { focused = false; look(typed.filter(\.isNumber)) }.fontWeight(.semibold).disabled(typed.filter(\.isNumber).count < 6)
               .frame(minWidth: 60, minHeight: 52)
           }
         } else {
@@ -135,7 +139,7 @@ struct LabelScanView: View {
   var body: some View {
     ZStack(alignment: .bottom) {
       Color.black.ignoresSafeArea()
-      if DataScannerViewController.isSupported {
+      if canUseCameraScanner {
         CameraScanner(mode: .label, isActive: !reading, capture: capture, onPhoto: read).ignoresSafeArea()
       } else {
         ContentUnavailableView("No camera here", systemImage: "text.viewfinder", description: Text("Choose a photo of the label."))
@@ -147,7 +151,7 @@ struct LabelScanView: View {
           PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "photo").frame(width: 52, height: 52) }
             .background(Color.raised, in: .rect(cornerRadius: 14))
             .accessibilityLabel("Choose a photo")
-          if DataScannerViewController.isSupported {
+          if canUseCameraScanner {
             Button { reading = true; capture += 1 } label: { if reading { ProgressView().tint(Color.canvas) } else { Text("Read label") } }
               .buttonStyle(PrimaryButton()).disabled(reading)
           }
@@ -162,8 +166,13 @@ struct LabelScanView: View {
       guard let picked else { return }
       reading = true
       Task {
-        let data = try? await picked.loadTransferable(type: Data.self)
-        read(data.flatMap(UIImage.init))
+        do {
+          let data = try await picked.loadTransferable(type: Data.self)
+          read(data.flatMap(UIImage.init))
+        } catch {
+          scannerLogger.error("Failed to load picked label photo: \(error)")
+          read(nil)
+        }
       }
     }
   }
@@ -175,8 +184,12 @@ struct LabelScanView: View {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
-        let found = (try? await request.perform(on: data)) ?? []
-        lines = LabelRows.join(found.compactMap { item in item.topCandidates(1).first.map { ($0.string, item.boundingBox.cgRect) } })
+        do {
+          let found = try await request.perform(on: data)
+          lines = LabelRows.join(found.compactMap { item in item.topCandidates(1).first.map { ($0.string, item.boundingBox.cgRect) } })
+        } catch {
+          scannerLogger.error("Vision text recognition failed: \(error)")
+        }
       }
       onRead(LabelParser.parse(lines))
       dismiss()
@@ -219,10 +232,26 @@ private struct CameraScanner: UIViewControllerRepresentable {
 
   func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
     context.coordinator.parent = self
-    if isActive { try? scanner.startScanning() } else if mode == .barcode { scanner.stopScanning() }
+    if isActive {
+      do {
+        try scanner.startScanning()
+      } catch {
+        scannerLogger.error("Failed to start DataScanner: \(error)")
+      }
+    } else if mode == .barcode {
+      scanner.stopScanning()
+    }
     if capture != context.coordinator.captured {
       context.coordinator.captured = capture
-      Task { onPhoto(try? await scanner.capturePhoto()) }
+      Task {
+        do {
+          let photo = try await scanner.capturePhoto()
+          onPhoto(photo)
+        } catch {
+          scannerLogger.error("Failed to capture label photo: \(error)")
+          onPhoto(nil)
+        }
+      }
     }
   }
 

@@ -1,8 +1,11 @@
 import Foundation
 import NoshCore
+import os
 import SwiftUI
 import UIKit
 import UserNotifications
+
+private let reminderLogger = Logger(subsystem: "app.nosh.ios", category: "Reminders")
 
 @Observable final class Reminders {
   struct Slot: Codable, Equatable {
@@ -13,15 +16,18 @@ import UserNotifications
 
   var denied = false
   private let defaults: UserDefaults
+  private let isDemo: Bool
   private var slots: [Meal: Slot] = [:]
+  private var generations: [Meal: Int] = [:]
 
-  init(defaults: UserDefaults = .standard) {
+  init(defaults: UserDefaults = .standard, isDemo: Bool = false) {
     self.defaults = defaults
+    self.isDemo = isDemo
     let usual = [(9, 0), (13, 0), (19, 30), (21, 0), (11, 0), (16, 0), (17, 30), (22, 0)]
     for (meal, time) in zip(Meal.first(Meal.limit), usual) {
       slots[meal] = load(Self.storageKey(meal)) ?? Slot(isOn: false, hour: time.0, minute: time.1)
     }
-    renameOldReminders()
+    if !isDemo { renameOldReminders() }
   }
 
   /// Turns off reminders for meals the person no longer plans to eat.
@@ -48,25 +54,36 @@ import UserNotifications
   }
 
   func setOn(_ meal: Meal, _ on: Bool) {
+    let gen = (generations[meal] ?? 0) + 1
+    generations[meal] = gen
     var slot = slots[meal] ?? Slot(isOn: false, hour: 12, minute: 0)
     if !on {
       slot.isOn = false
       save(meal, slot)
-      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.identifier(meal)])
+      if !isDemo {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.identifier(meal)])
+      }
+      return
+    }
+    if isDemo {
+      slot.isOn = true
+      save(meal, slot)
       return
     }
     Task {
       let granted = await requestAuthorization()
+      guard generations[meal] == gen else { return }
+      var latest = slots[meal] ?? slot
       guard granted else {
         denied = true
-        slot.isOn = false
-        save(meal, slot)
+        latest.isOn = false
+        save(meal, latest)
         return
       }
       denied = false
-      slot.isOn = true
-      save(meal, slot)
-      await schedule(meal, slot: slot)
+      latest.isOn = true
+      save(meal, latest)
+      await schedule(meal, slot: latest)
     }
   }
 
@@ -76,7 +93,7 @@ import UserNotifications
     slot.hour = c.hour ?? slot.hour
     slot.minute = c.minute ?? slot.minute
     save(meal, slot)
-    guard slot.isOn else { return }
+    guard slot.isOn, !isDemo else { return }
     Task { await schedule(meal, slot: slot) }
   }
 
@@ -109,7 +126,14 @@ import UserNotifications
     let components = DateComponents(hour: slot.hour, minute: slot.minute)
     let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
     let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-    try? await center.add(request)
+    do {
+      try await center.add(request)
+    } catch {
+      reminderLogger.error("Failed to schedule reminder for \(meal.key): \(error)")
+      var reverted = slots[meal] ?? slot
+      reverted.isOn = false
+      save(meal, reverted)
+    }
   }
 
   private func save(_ meal: Meal, _ slot: Slot) {
@@ -138,7 +162,7 @@ final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate {
 }
 
 struct ReminderRows: View {
-  @Bindable var reminders: Reminders
+  let reminders: Reminders
   let meals: [Meal]
 
   var body: some View {

@@ -5,10 +5,7 @@ struct RestaurantListView: View {
   @Environment(AppModel.self) private var app
   @State private var text = ""
   var body: some View {
-    let shown = app.catalog.restaurants.filter {
-      text.isEmpty || SearchText.words($0.name).joined().contains(SearchText.words(text).joined())
-    }
-    List(shown) { restaurant in
+    List(app.catalog.restaurants(matching: text)) { restaurant in
       NavigationLink(value: LogRoute.menu(restaurant)) {
         HStack(spacing: 12) {
           RestaurantMark(name: restaurant.name)
@@ -31,11 +28,13 @@ struct RestaurantMenuView: View {
   @State private var text = ""
   @State private var menu: [Food] = []
   @State private var found: [Food] = []
+  @State private var searching = false
   @State private var opened: FoodLine?
 
   var body: some View {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     List {
-      if text.isEmpty {
+      if trimmed.isEmpty {
         ForEach(sections, id: \.0) { name, foods in
           Section { ForEach(foods) { row($0) } } header: { SectionLabel(name) }
         }
@@ -43,7 +42,7 @@ struct RestaurantMenuView: View {
           .font(.detail).foregroundStyle(Color.inkSecondary).padding(.vertical, 16).row(.hidden)
       } else {
         ForEach(found) { row($0) }
-        if found.isEmpty { Text("Nothing on this menu matches.").foregroundStyle(Color.inkSecondary).padding(.vertical, 16).row(.hidden) }
+        if !searching && found.isEmpty { Text("Nothing on this menu matches.").foregroundStyle(Color.inkSecondary).padding(.vertical, 16).row(.hidden) }
       }
     }
     .plainRows()
@@ -59,7 +58,19 @@ struct RestaurantMenuView: View {
     }
     .navigationDestination(item: $opened) { FoodDetailView(line: $0, purpose: .add(session)) }
     .task { menu = await app.catalog.menu(restaurant.name) }
-    .task(id: text) { found = await app.catalog.search(text, in: restaurant.name, limit: 60).foods }
+    .task(id: text) {
+      let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !query.isEmpty else {
+        found = []
+        searching = false
+        return
+      }
+      searching = true
+      let hits = await app.catalog.search(query, in: restaurant.name, limit: 60).foods
+      guard !Task.isCancelled else { return }
+      found = hits
+      searching = false
+    }
   }
 
   private var sections: [(String, [Food])] {

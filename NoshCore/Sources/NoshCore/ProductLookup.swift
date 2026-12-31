@@ -14,7 +14,7 @@ public struct ProductLookup: Sendable {
     self.session = session
   }
 
-  /// nil = no database has it. Throws only when no database could be reached.
+  /// nil when not found. Throws if Open Food Facts fails and no USDA match is found.
   public func product(barcode: String) async throws -> Food? {
     let digits = barcode.filter(\.isNumber)
     guard !digits.isEmpty else { return nil }
@@ -23,7 +23,7 @@ public struct ProductLookup: Sendable {
     var offFood: Food?
     var offError: Error?
     do {
-      if let data = try await fetch(offProductURL(code: digits), allowNotFound: true) {
+      if let data = try await fetch(offProductURL(code: digits)) {
         offFood = try Self.openFoodFactsProduct(data)
       }
     } catch {
@@ -34,11 +34,13 @@ public struct ProductLookup: Sendable {
 
     for code in usdaBarcodeCandidates(digits) {
       do {
-        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5), allowNotFound: true) else { continue }
+        guard let data = try await fetch(usdaSearchURL(query: code, pageSize: 5)) else { continue }
         let match = try Self.usdaFoods(data).first { food in
           food.barcode.map { !Barcode.variants($0).isDisjoint(with: variants) } ?? false
         }
         if let match { return match }
+      } catch is CancellationError {
+        throw CancellationError()
       } catch { continue }
     }
     // Open Food Facts is the larger barcode database. Without its answer, "not found" would be a guess.
@@ -47,73 +49,76 @@ public struct ProductLookup: Sendable {
   }
 
   /// Packaged products by name, for when local results are not enough.
-  public func search(_ query: String, limit: Int = 20) async throws -> [Food] {
+  /// If the first response has usable rows, publish them while the other request finishes.
+  public func search(
+    _ query: String, limit: Int = 20,
+    onPartial: (@Sendable ([Food]) async -> Void)? = nil
+  ) async throws -> [Food] {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, limit > 0 else { return [] }
 
     let pageSize = max(limit, 10)
-    let results = await withTaskGroup(of: (source: String, foods: [Food]?, error: Error?).self) { group in
+    return try await withThrowingTaskGroup(of: Result<[Food], Error>.self) { group in
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.offSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
-            return ("off", [], nil)
-          }
-          return ("off", try Self.openFoodFactsHits(data), nil)
-        } catch {
-          return ("off", nil, error)
-        }
+          let data = try await fetch(offSearchURL(query: trimmed, pageSize: pageSize))
+          return .success(try data.map(Self.openFoodFactsHits) ?? [])
+        } catch { return .failure(error) }
       }
       group.addTask {
         do {
-          guard let data = try await self.fetch(self.usdaSearchURL(query: trimmed, pageSize: pageSize), allowNotFound: true) else {
-            return ("usda", [], nil)
-          }
-          return ("usda", try Self.usdaFoods(data), nil)
-        } catch {
-          return ("usda", nil, error)
-        }
+          let data = try await fetch(usdaSearchURL(query: trimmed, pageSize: pageSize))
+          return .success(try data.map(Self.usdaFoods) ?? [])
+        } catch { return .failure(error) }
       }
 
       var combined: [Food] = []
-      var errors: [Error] = []
-      var successes = 0
-      for await item in group {
-        if let foods = item.foods {
-          successes += 1
+      var displayed: [Food] = []
+      var firstError: Error?
+      for try await response in group {
+        try Task.checkCancellation()
+        switch response {
+        case .success(let foods):
           combined.append(contentsOf: foods)
-        } else if let error = item.error {
-          errors.append(error)
+          if !group.isEmpty, let onPartial {
+            // Reserve space for the second provider without moving a row under a tap.
+            displayed = rankedProducts(foods, query: trimmed, limit: max(1, limit / 2))
+            if !displayed.isEmpty { await onPartial(displayed) }
+          }
+        case .failure(let error):
+          if let firstError { throw firstError }
+          firstError = error
         }
       }
-      return (combined, errors, successes)
+      return rankedProducts(combined, query: trimmed, limit: limit, keeping: displayed)
     }
+  }
 
-    if results.2 == 0, let firstError = results.1.first { throw firstError }
-
+  private func rankedProducts(_ foods: [Food], query: String, limit: Int, keeping displayed: [Food] = []) -> [Food] {
     var seenBarcodes: Set<String> = []
-    var seenIDs: Set<String> = []
+    var seenIDs = Set(displayed.map(\.id))
+    for food in displayed {
+      if let barcode = food.barcode, !barcode.isEmpty { seenBarcodes.formUnion(Barcode.variants(barcode)) }
+    }
     var unique: [Food] = []
-    for food in results.0 {
-      guard !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        continue
-      }
+    for food in foods {
+      guard !seenIDs.contains(food.id) else { continue }
       if let barcode = food.barcode, !barcode.isEmpty {
         let variants = Barcode.variants(barcode)
         if !seenBarcodes.isDisjoint(with: variants) { continue }
         seenBarcodes.formUnion(variants)
-      } else if !seenIDs.insert(food.id).inserted {
-        continue
       }
+      seenIDs.insert(food.id)
       unique.append(food)
     }
 
-    let queryWords = SearchText.contentWords(trimmed)
+    let queryWords = SearchText.contentWords(query)
     let ranked = unique.enumerated().sorted { lhs, rhs in
       let lScore = matchCount(food: lhs.element, queryWords: queryWords)
       let rScore = matchCount(food: rhs.element, queryWords: queryWords)
       return lScore != rScore ? lScore > rScore : lhs.offset < rhs.offset
     }
-    return Array(ranked.prefix(limit).map(\.element))
+    return displayed + ranked.prefix(limit - displayed.count).map(\.element)
   }
 
   static func openFoodFactsProduct(_ data: Data) throws -> Food? {
@@ -135,14 +140,14 @@ public struct ProductLookup: Sendable {
 
   // MARK: - Networking
 
-  private func fetch(_ url: URL, allowNotFound: Bool) async throws -> Data? {
+  private func fetch(_ url: URL) async throws -> Data? {
     var request = URLRequest(url: url, timeoutInterval: Self.timeout)
     request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse else {
       throw URLError(.badServerResponse)
     }
-    if http.statusCode == 404 && allowNotFound { return nil }
+    if http.statusCode == 404 { return nil }
     guard (200...299).contains(http.statusCode) else {
       throw URLError(.badServerResponse)
     }
@@ -211,10 +216,18 @@ public struct ProductLookup: Sendable {
 
     let base: Nutrients
     let servings: [Serving]
-    if !hasPer100g && hasPerServing && servingGrams == nil {
+    if !hasPer100g && hasPerServing {
       guard let found = offNutrients(n, suffix: .serving) else { return nil }
       base = found
-      servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
+      if let g = servingGrams {
+        let label = servingText ?? "\(formatGrams(g)) g"
+        servings = [
+          Serving(label: label, scale: 1, grams: g),
+          Serving(label: "1 g", scale: 1 / g, grams: 1),
+        ]
+      } else {
+        servings = [Serving(label: servingText ?? "1 serving", scale: 1)]
+      }
     } else {
       guard let found = offNutrients(n, suffix: .per100g) else { return nil }
       base = found
@@ -310,13 +323,23 @@ public struct ProductLookup: Sendable {
       cholesterol: nonNegative(byID[1253]),
       potassium: nonNegative(byID[1092]))
 
-    let servingGrams = positive(item.servingSize)
+    let servingGrams = usdaServingGrams(size: item.servingSize, unit: item.servingSizeUnit)
     let household = item.householdServingFullText?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     let barcode = item.gtinUpc?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
 
     return Food(
       id: "fdc:\(item.fdcId)", source: .openFoodFacts, name: name, brand: brand,
       barcode: barcode, base: base, servings: makeServings(grams: servingGrams, householdText: household))
+  }
+
+  private static func usdaServingGrams(size: Double?, unit: String?) -> Double? {
+    guard let size = positive(size) else { return nil }
+    switch unit?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case nil, "", "g", "grm", "gram", "grams", "ml", "mlt": return size
+    case "oz", "oz.", "ounce", "ounces": return size * 28.3495
+    case "lb", "lbs", "pound", "pounds": return size * 453.592
+    default: return nil
+    }
   }
 
   private static func makeServings(grams: Double?, householdText: String?) -> [Serving] {
@@ -347,16 +370,19 @@ public struct ProductLookup: Sendable {
   }
 
   private static func formatGrams(_ grams: Double) -> String {
-    grams.rounded() == grams ? String(Int(grams)) : String(format: "%.1f", grams)
+    if grams.isFinite, grams.rounded() == grams, abs(grams) < Double(Int.max) {
+      return String(Int(grams))
+    }
+    return String(format: "%.1f", grams)
   }
 
   static func parseServingGrams(_ text: String?) -> Double? {
     guard let text else { return nil }
     if let match = text.firstMatch(of: /\((\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
-      return Double(match.1.replacing(",", with: "."))
+      return positive(Double(match.1.replacing(",", with: ".")))
     }
     if let match = text.firstMatch(of: /(\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/.ignoresCase()) {
-      return Double(match.1.replacing(",", with: "."))
+      return positive(Double(match.1.replacing(",", with: ".")))
     }
     return nil
   }
@@ -467,6 +493,17 @@ private struct OFFProduct: Decodable {
     case servingSize = "serving_size"
     case servingQuantity = "serving_quantity"
     case nutriments
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    code = try? c.decode(String.self, forKey: .code)
+    productName = try? c.decode(String.self, forKey: .productName)
+    productNameEn = try? c.decode(String.self, forKey: .productNameEn)
+    brands = try? c.decode(FlexibleBrands.self, forKey: .brands)
+    servingSize = try? c.decode(String.self, forKey: .servingSize)
+    servingQuantity = try? c.decode(FlexibleDouble.self, forKey: .servingQuantity)
+    nutriments = try? c.decode(OFFNutriments.self, forKey: .nutriments)
   }
 }
 

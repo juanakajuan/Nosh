@@ -1,11 +1,23 @@
 import NoshCore
 import SwiftUI
+import UniformTypeIdentifiers
+
+private nonisolated struct DiaryCSV: Transferable {
+  static let url = URL.temporaryDirectory.appending(path: "Nosh diary.csv")
+  let store: Store
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(exportedContentType: .commaSeparatedText) { diary in
+      try await diary.store.exportCSV(to: url)
+      return SentTransferredFile(url)
+    }
+  }
+}
 
 struct SettingsView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   @State private var erasing = false
-  @State private var export: URL?
 
   var body: some View {
     @Bindable var app = app
@@ -22,8 +34,14 @@ struct SettingsView: View {
               Text("These macros add up to \(app.goals.macroCalories.whole) calories.").font(.detail).foregroundStyle(Color.inkSecondary)
               Spacer()
               Button("Fit to goal") {
-                let ratio = app.goals.calories / max(app.goals.macroCalories, 1)
-                for macro in Macro.allCases { app.goals[macro] = (app.goals[macro] * ratio).rounded() }
+                if app.goals.macroCalories > 0 {
+                  let ratio = app.goals.calories / app.goals.macroCalories
+                  for macro in Macro.allCases { app.goals[macro] = (app.goals[macro] * ratio).rounded() }
+                } else {
+                  app.goals.protein = (app.goals.calories * 0.30 / Macro.protein.caloriesPerGram).rounded()
+                  app.goals.carbs = (app.goals.calories * 0.40 / Macro.carbs.caloriesPerGram).rounded()
+                  app.goals.fat = (app.goals.calories * 0.30 / Macro.fat.caloriesPerGram).rounded()
+                }
               }.buttonStyle(ChipButton())
             }.padding(.vertical, 8).row(.hidden)
           }
@@ -38,8 +56,8 @@ struct SettingsView: View {
         } header: { SectionLabel("Display") }
         Section { ReminderRows(reminders: app.reminders, meals: Meal.first(app.mealsPerDay)) } header: { SectionLabel("Remind me to log") }
         Section {
-          if let export { ShareLink("Share diary as CSV", item: export).frame(minHeight: 48).row() }
-          else { Text("Preparing export").foregroundStyle(Color.inkSecondary).frame(minHeight: 48).row() }
+          ShareLink("Share diary as CSV", item: DiaryCSV(store: app.store), preview: SharePreview(DiaryCSV.url.lastPathComponent))
+            .frame(minHeight: 48).row()
           Button("Erase everything", role: .destructive) { erasing = true }.foregroundStyle(Color.over).frame(minHeight: 48).row()
         } header: { SectionLabel("Your data") }
         Section {
@@ -55,13 +73,11 @@ struct SettingsView: View {
       .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
       .confirmationDialog("Erase your diary, foods, meals and recipes?", isPresented: $erasing, titleVisibility: .visible) {
-        Button("Erase everything", role: .destructive) { app.store.eraseEverything() }
+        Button("Erase everything", role: .destructive) {
+          app.store.eraseEverything()
+          try? FileManager.default.removeItem(at: DiaryCSV.url)
+        }
       } message: { Text("This cannot be undone.") }
-      .task {
-        let url = URL.temporaryDirectory.appending(path: "Nosh diary.csv")
-        try? CSVExport.text(app.store.allEntries).write(to: url, atomically: true, encoding: .utf8)
-        export = url
-      }
     }
   }
 

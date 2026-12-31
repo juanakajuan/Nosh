@@ -214,6 +214,26 @@ private let cheeriosUSDAJSON = """
     #expect(food.servings == [Serving(label: "1 serving", scale: 1)])
   }
 
+  @Test func fallsBackToPerServingWhenWeightIsAlsoPresent() throws {
+    let json = """
+    {"status":1,"product":{"code":"10","product_name":"Protein Bar","serving_size":"1 bar (40g)","serving_quantity":40,"nutriments":{"energy-kcal_serving":200,"proteins_serving":15}}}
+    """
+    let food = try #require(try ProductLookup.openFoodFactsProduct(Data(json.utf8)))
+    #expect(food.base.calories == 200)
+    #expect(food.base.protein == 15)
+    #expect(food.servings.first == Serving(label: "1 bar (40g)", scale: 1, grams: 40))
+    #expect(food.servings.last == Serving(label: "1 g", scale: 0.025, grams: 1))
+  }
+
+  @Test func toleratesNonNumericServingQuantityInOFF() throws {
+    let json = """
+    {"status":1,"product":{"code":"11","product_name":"Snack","serving_quantity":"varies","serving_size":"30 g","nutriments":{"energy-kcal_100g":400,"proteins_100g":10}}}
+    """
+    let food = try #require(try ProductLookup.openFoodFactsProduct(Data(json.utf8)))
+    #expect(food.base.calories == 400)
+    #expect(food.servings.first?.grams == 30)
+  }
+
   @Test func parsesUSDAFood() throws {
     let foods = try ProductLookup.usdaFoods(Data(cheeriosUSDAJSON.utf8))
     #expect(foods.count == 1)
@@ -226,6 +246,17 @@ private let cheeriosUSDAJSON = """
     #expect(food.base.sodium == 487)
     #expect(food.base.potassium == 641)
     #expect(food.servings.map(\.label) == ["3/4 cup (20g)", "100 g", "1 g"])
+    #expect(food.servings[0].grams == 20)
+    #expect(abs(food.servings[0].scale - 0.2) < 0.001)
+  }
+
+  @Test func convertsUSDANonGramServingUnits() throws {
+    let json = """
+    {"foods":[{"fdcId":999,"description":"Almonds","servingSize":1,"servingSizeUnit":"OZ","householdServingFullText":"1 oz","foodNutrients":[{"nutrientId":1008,"value":579},{"nutrientId":1003,"value":21}]}]}
+    """
+    let food = try #require(try ProductLookup.usdaFoods(Data(json.utf8)).first)
+    #expect(abs((food.servings[0].grams ?? 0) - 28.3495) < 0.01)
+    #expect(abs(food.servings[0].scale - 0.283495) < 0.001)
   }
 }
 
@@ -289,6 +320,81 @@ private let cheeriosUSDAJSON = """
 
     let lookup = ProductLookup(usdaKey: "TEST", session: makeStubSession())
     #expect(try await lookup.product(barcode: "9999999999999") == nil)
+  }
+
+  @Test @MainActor func searchPublishesFirstSourceThenMergesBarcodeVariants() async throws {
+    stubState.reset { request in
+      let off = """
+      {"hits":[
+        {"code":"016000275287","product_name":"Cheerios","nutriments":{"energy-kcal_100g":359}},
+        {"code":"016000275287","product_name":"Duplicate","nutriments":{"energy-kcal_100g":359}},
+        {"code":"12345","product_name":"Oats","nutriments":{"energy-kcal_100g":100}}
+      ]}
+      """
+      let json = request.url!.host == "search.openfoodfacts.org" ? off : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    var batches: [[String]] = []
+    let results = try await lookup.search("Cheerios") { @MainActor foods in
+      batches.append(foods.map(\.id))
+    }
+    #expect(batches.count == 1)
+    let first = try #require(batches.first)
+    #expect(first == ["fdc:2517161"] || first == ["off:016000275287", "off:12345"])
+    let winner = try #require(first.first)
+    #expect(results.map(\.id) == [winner, "off:12345"])
+  }
+
+  @Test @MainActor func progressiveSearchPreservesSelectionAndReservesSpace() async throws {
+    stubState.reset { request in
+      let off = """
+      {"hits":[
+        {"code":"12345","product_name":"Oats","nutriments":{"energy-kcal_100g":100}},
+        {"code":"12346","product_name":"Rice","nutriments":{"energy-kcal_100g":110}}
+      ]}
+      """
+      let json = request.url!.host == "search.openfoodfacts.org" ? off : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    for limit in [1, 2] {
+      var displayed: [Food] = []
+      let results = try await lookup.search("Cheerios", limit: limit) { @MainActor foods in
+        displayed = foods
+      }
+      #expect(displayed.count == 1)
+      #expect(results.count == limit)
+      #expect(results.starts(with: displayed))
+      if limit == 2 { #expect(Set(results.map(\.id)) == ["fdc:2517161", "off:12345"]) }
+    }
+    let ranked = try await lookup.search("Cheerios", limit: 1)
+    #expect(ranked.first?.id == "fdc:2517161")
+  }
+
+  @Test func cancellationAfterPartialStopsFinalDelivery() async throws {
+    stubState.reset { request in
+      let json = request.url!.host == "search.openfoodfacts.org" ? chobaniSearchJSON : cheeriosUSDAJSON
+      return (httpResponse(for: request, status: 200), Data(json.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    let task = Task {
+      try await lookup.search("cereal", limit: 1) { foods in
+        #expect(foods.count == 1)
+        withUnsafeCurrentTask { $0?.cancel() }
+      }
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+  }
+
+  @Test func emptySuccessAndFailureDoNotPublishOrThrow() async throws {
+    stubState.reset { request in
+      if request.url!.host == "search.openfoodfacts.org" { throw URLError(.timedOut) }
+      return (httpResponse(for: request, status: 200), Data(#"{"foods":[]}"#.utf8))
+    }
+    let lookup = ProductLookup(session: makeStubSession())
+    let results = try await lookup.search("milk") { _ in Issue.record("Unexpected partial") }
+    #expect(results.isEmpty)
   }
 
   @Test func searchDedupsRanksAndSurvivesOneFailure() async throws {

@@ -11,4 +11,5 @@ c.setFillColor(CGColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 1)); c.fil
 disc(500, 500, 300, 0.96)
 disc(735, 735, 118, 0.05); disc(640, 830, 96, 0.05); disc(832, 628, 96, 0.05)
 let out = CGImageDestinationCreateWithURL(URL(filePath: CommandLine.arguments[1]) as CFURL, "public.png" as CFString, 1, nil)!
-CGImageDestinationAddImage(out, c.makeImage()!, nil); _ = CGImageDestinationFinalize(out)
+CGImageDestinationAddImage(out, c.makeImage()!, nil)
+guard CGImageDestinationFinalize(out) else { fputs("Failed to write icon\n", stderr); exit(1) }

@@ -2,7 +2,6 @@ import NoshCore
 import SwiftUI
 
 /// Picks a food pictogram by name first, then by catalog category.
-/// The emoji is rendered achromatic by `FoodIcon` so icons stay within the app's neutral palette.
 enum FoodGlyph {
   static func emoji(for food: Food) -> String {
     emoji(name: food.name, category: food.category, fallback: "🍽️")

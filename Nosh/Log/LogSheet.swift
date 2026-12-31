@@ -15,7 +15,7 @@ struct LogSheet: View {
 }
 
 enum LogRoute: Hashable {
-  case food(FoodLine)
+  case food(FoodLine, key: String? = nil)
   case menu(Restaurant)
   case restaurants
 }
@@ -35,6 +35,7 @@ struct FoodPicker: View {
   @State private var scanning = false
   @State private var quickAdding = false
   @State private var creating = false
+  @State private var didStart = false
   @FocusState private var focused: Bool
 
   private enum PackagedState { case idle, loading, failed }
@@ -53,7 +54,7 @@ struct FoodPicker: View {
       .toolbar { toolbar }
       .navigationDestination(for: LogRoute.self) { route in
         switch route {
-        case .food(let line): FoodDetailView(line: line, purpose: .add(session))
+        case .food(let line, let key): FoodDetailView(line: line, purpose: .add(session, key: key))
         case .menu(let restaurant): RestaurantMenuView(restaurant: restaurant, session: session)
         case .restaurants: RestaurantListView()
         }
@@ -62,6 +63,8 @@ struct FoodPicker: View {
     .task(id: query) { await search() }
     .sensoryFeedback(.success, trigger: session.count) { $1 > $0 }
     .onAppear {
+      guard !didStart else { return }
+      didStart = true
       switch start {
       case .search: focused = true
       case .scan: scanning = true
@@ -92,19 +95,20 @@ struct FoodPicker: View {
 
     if session.isDiary {
       let previous = app.store.log(session.day.adding(-1)).entries(in: session.meal)
+      let prevKey = "previous:\(session.day.key):\(session.meal.key)"
       if !previous.isEmpty {
         Section {
           AddRow(
             title: "Same \(session.meal.name) as the day before",
             detail: previous.map(\.line.food.name).formatted(.list(type: .and)),
-            calories: previous.map(\.nutrients).total().calories, isAdded: session.isAdded("previous"), emoji: "🍱",
-            add: { session.toggle(previous.map(\.line), key: "previous") }, open: nil)
+            calories: previous.map(\.nutrients).total().calories, isAdded: session.isAdded(prevKey), emoji: "🍱",
+            add: { session.toggle(previous.map(\.line), key: prevKey) }, open: nil)
         }
       }
     }
     let usual = app.store.suggestions(for: session.meal)
     if !usual.isEmpty {
-      Section { ForEach(usual) { lineRow($0.line) } } header: { SectionLabel("Your usual").padding(.horizontal, 0) }
+      Section { ForEach(usual) { lineRow($0.line) } } header: { SectionLabel("Your usual") }
     }
     if !app.store.dishes.isEmpty {
       Section { ForEach(app.store.dishes) { dishRow($0) } } header: { SectionLabel("Saved meals and recipes") }
@@ -136,7 +140,7 @@ struct FoodPicker: View {
         ForEach(order) { item in
           AddRow(line: item.line, isAdded: session.isAdded(orderKey(item))) {
             session.toggle([item.line], key: orderKey(item))
-          } open: { path.append(.food(item.line)) }
+          } open: { path.append(.food(item.line, key: orderKey(item))) }
         }
         let missing = order.filter { !session.isAdded(orderKey($0)) }
         if !missing.isEmpty {
@@ -204,6 +208,7 @@ struct FoodPicker: View {
   }
 
   private func search() async {
+    guard !Task.isCancelled else { return }
     packaged = []
     packagedState = .idle
     guard !query.isEmpty else {
@@ -214,19 +219,22 @@ struct FoodPicker: View {
     let asked = query
     let parts = await app.catalog.breakdown(asked)
     let found = await app.catalog.search(asked)
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled, query == asked else { return }
     order = parts
     results = found
     guard parts.count < 2, found.restaurant == nil, asked.count >= 3 else { return }
     try? await Task.sleep(for: .milliseconds(450))
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled, query == asked else { return }
     packagedState = .loading
     do {
-      let products = try await app.lookup.search(asked)
-      guard !Task.isCancelled else { return }
+      let products = try await app.lookup.search(asked) { @MainActor partial in
+        guard !Task.isCancelled, query == asked else { return }
+        packaged = partial
+      }
+      guard !Task.isCancelled, query == asked else { return }
       packaged = products
       packagedState = .idle
-    } catch { if !Task.isCancelled { packagedState = .failed } }
+    } catch { if !Task.isCancelled, query == asked { packagedState = .failed } }
   }
 
   // MARK: Bars
@@ -267,7 +275,8 @@ struct FoodPicker: View {
     ToolbarItem(placement: .principal) {
       if session.isDiary {
         Menu {
-          Picker("Meal", selection: $session.meal) { ForEach(app.mealChoices(on: session.day)) { Text($0.name).tag($0) } }
+          let meals = Meal.first(max(app.mealChoices(on: session.day).count, session.meal.number))
+          Picker("Meal", selection: $session.meal) { ForEach(meals) { Text($0.name).tag($0) } }
           Picker("Day", selection: $session.day) {
             ForEach(Set([Day.today, Day.today.adding(-1), session.day]).sorted(by: >)) { Text($0.title).tag($0) }
           }

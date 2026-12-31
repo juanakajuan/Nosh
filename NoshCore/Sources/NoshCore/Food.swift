@@ -41,6 +41,19 @@ public struct Food: Codable, Hashable, Sendable, Identifiable {
     self.servings = servings.isEmpty ? [Serving(label: "1 serving", scale: 1)] : servings
   }
 
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    source = try c.decode(FoodSource.self, forKey: .source)
+    name = try c.decode(String.self, forKey: .name)
+    brand = try c.decodeIfPresent(String.self, forKey: .brand)
+    category = try c.decodeIfPresent(String.self, forKey: .category)
+    barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+    base = try c.decode(Nutrients.self, forKey: .base)
+    let decoded = try c.decode([Serving].self, forKey: .servings)
+    servings = decoded.isEmpty ? [Serving(label: "1 serving", scale: 1)] : decoded
+  }
+
   public var defaultPortion: Portion { Portion(serving: servings[0], quantity: 1) }
 
   public static func quick(name: String, nutrients: Nutrients) -> Food {
@@ -101,15 +114,16 @@ public struct Dish: Codable, Hashable, Sendable, Identifiable {
   public var perServing: Nutrients { total * (1 / max(servings, 0.01)) }
 
   public var asFood: Food {
+    let safeServings = max(servings, 0.01)
     let grams = lines.map(\.portion.grams).reduce(Double?.some(0)) { sum, g in
       guard let sum, let g else { return nil }
       return sum + g
     }
     var options = [
-      Serving(label: "1 serving", scale: 1, grams: grams.map { $0 / max(servings, 0.01) }),
-      Serving(label: "1 whole recipe", scale: servings, grams: grams),
+      Serving(label: "1 serving", scale: 1, grams: grams.map { $0 / safeServings }),
+      Serving(label: "1 whole recipe", scale: safeServings, grams: grams),
     ]
-    if let grams, grams > 0 { options.append(Serving(label: "1 g", scale: servings / grams, grams: 1)) }
+    if let grams, grams > 0 { options.append(Serving(label: "1 g", scale: safeServings / grams, grams: 1)) }
     return Food(
       id: "recipe:\(id.uuidString)", source: .recipe, name: name, base: perServing, servings: options)
   }

@@ -13,13 +13,14 @@ Outputs:
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import json
 import math
 import os
 import re
 import sqlite3
-import sys
+import subprocess
 import urllib.parse
 import urllib.request
 import zipfile
@@ -232,8 +233,23 @@ def download_menustat(dest: Path) -> None:
         print(f"Using cached {dest.name} ({dest.stat().st_size / 1e6:.2f} MB)")
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    rows: list[dict] = []
-    limit = 1000
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    count = 0
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("[")
+        for page in menustat_pages():
+            if count:
+                f.write(", ")
+            f.write(json.dumps(page)[1:-1])
+            count += len(page)
+            print(f"  MenuStat fetched {count} rows ...")
+        f.write("]")
+    tmp.replace(dest)
+    print(f"Cached {dest.name} ({count} rows, {dest.stat().st_size / 1e6:.2f} MB)")
+
+
+def menustat_pages():
+    limit = 10_000
     offset = 0
     while True:
         params = urllib.parse.urlencode(
@@ -246,21 +262,19 @@ def download_menustat(dest: Path) -> None:
         )
         url = f"{MENUSTAT_URL}?{params}"
         req = urllib.request.Request(url, headers={"User-Agent": "NoshCatalogBuilder/1.0"})
+        req.add_header("Accept-Encoding", "gzip")
         with urllib.request.urlopen(req, timeout=60) as resp:
-            page = json.loads(resp.read().decode("utf-8"))
+            data = resp.read()
+            if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+                data = gzip.decompress(data)
+            page = json.loads(data)
+            del data
         if not page:
             break
-        rows.extend(page)
-        if len(rows) % 5000 == 0 or len(page) < limit:
-            print(f"  MenuStat fetched {len(rows)} rows ...")
+        yield page
         if len(page) < limit:
             break
         offset += limit
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(rows, f)
-    tmp.replace(dest)
-    print(f"Cached {dest.name} ({len(rows)} rows, {dest.stat().st_size / 1e6:.2f} MB)")
 
 
 def find_zip_member(zf: zipfile.ZipFile, filename: str) -> str | None:
@@ -319,6 +333,27 @@ def detect_nutrient_map(zf: zipfile.ZipFile, label: str) -> dict[str, str]:
         raise RuntimeError(f"{label}: could not detect nutrient_id mapping")
     print(f"  {label}: food_nutrient.nutrient_id matches nutrient.id ({id_hits} vs {nbr_hits})")
     return id_map
+
+
+def load_nutrients(zf: zipfile.ZipFile, nmap: dict[str, str]) -> dict[str, dict[str, float]]:
+    nutrients: dict[str, dict[str, float]] = defaultdict(dict)
+    with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
+        # Resolve columns once. Most rows describe nutrients we don't use.
+        reader = csv.reader(io.TextIOWrapper(f, "utf-8-sig"))
+        header = next(reader)
+        nutrient = header.index("nutrient_id")
+        amount = header.index("amount")
+        food = header.index("fdc_id")
+        for row in reader:
+            if not row:
+                continue
+            canon = nmap.get(row[nutrient].strip())
+            if not canon or len(row) <= amount:
+                continue
+            value = parse_float(row[amount])
+            if value is not None and value >= 0:
+                nutrients[row[food].strip()][canon] = value
+    return nutrients
 
 
 def portion_priority(label: str, is_qns_match: bool) -> tuple:
@@ -460,7 +495,7 @@ def compute_usda_rank(name: str, category: str, is_fndds: bool) -> float:
     return round(max(0.05, min(0.99, score)), 4)
 
 
-def compute_restaurant_rank(brand: str, name: str, category: str) -> float:
+def compute_restaurant_rank(name: str, category: str) -> float:
     score = 0.50
     cat = (category or "").lower()
     nl = name.lower()
@@ -488,6 +523,49 @@ def compute_restaurant_rank(brand: str, name: str, category: str) -> float:
     return round(max(0.10, min(0.85, score)), 4)
 
 
+def build_usda_record(
+    fdc_id: str,
+    name: str,
+    category: str | None,
+    nmap_food: dict[str, float],
+    food_portions: list[tuple[str, float]],
+    qns_grams: float | None,
+    is_fndds: bool,
+    drop_prefix: str,
+    drops: Counter,
+) -> dict | None:
+    kcal = nmap_food.get("kcal")
+    if kcal is None:
+        kcal = nmap_food.get("kcal_atwater_gen")
+    if kcal is None:
+        kcal = nmap_food.get("kcal_atwater_spec")
+    if kcal is None:
+        drops[f"{drop_prefix}_missing_energy"] += 1
+        return None
+    if kcal > 905:
+        drops[f"{drop_prefix}_kcal_over_905"] += 1
+        return None
+    return {
+        "key": f"usda:{fdc_id}",
+        "source": "usda",
+        "name": name,
+        "brand": None,
+        "category": category or None,
+        "kcal": round(kcal, 2),
+        "protein": round(nmap_food.get("protein", 0.0), 2),
+        "carbs": round(nmap_food.get("carbs", 0.0), 2),
+        "fat": round(nmap_food.get("fat", 0.0), 2),
+        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
+        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
+        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
+        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
+        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
+        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
+        "servings": build_usda_servings(food_portions, qns_grams),
+        "rank": compute_usda_rank(name, category or "", is_fndds=is_fndds),
+    }
+
+
 def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
     records: list[dict] = []
     with zipfile.ZipFile(zf_path) as zf:
@@ -508,17 +586,7 @@ def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
                 if cnum in wweia_desc:
                     fdc_to_cat[r["fdc_id"].strip()] = wweia_desc[cnum]
 
-        # Nutrients
-        nutrients: dict[str, dict[str, float]] = defaultdict(dict)
-        with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
-            for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
-                canon = nmap.get(r["nutrient_id"].strip())
-                if not canon:
-                    continue
-                val = parse_float(r.get("amount"))
-                if val is None or val < 0:
-                    continue
-                nutrients[r["fdc_id"].strip()][canon] = val
+        nutrients = load_nutrients(zf, nmap)
 
         # Portions
         portions: dict[str, list[tuple[str, float]]] = defaultdict(list)
@@ -551,40 +619,19 @@ def load_fndds(zf_path: Path, drops: Counter) -> list[dict]:
                 if not name:
                     drops["fndds_empty_name"] += 1
                     continue
-                nmap_food = nutrients.get(fdc_id, {})
-                kcal = nmap_food.get("kcal")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_gen")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_spec")
-                if kcal is None:
-                    drops["fndds_missing_energy"] += 1
-                    continue
-                if kcal > 905:
-                    drops["fndds_kcal_over_905"] += 1
-                    continue
-                category = fdc_to_cat.get(fdc_id)
-                records.append(
-                    {
-                        "key": f"usda:{fdc_id}",
-                        "source": "usda",
-                        "name": name,
-                        "brand": None,
-                        "category": category,
-                        "kcal": round(kcal, 2),
-                        "protein": round(nmap_food.get("protein", 0.0), 2),
-                        "carbs": round(nmap_food.get("carbs", 0.0), 2),
-                        "fat": round(nmap_food.get("fat", 0.0), 2),
-                        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
-                        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
-                        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
-                        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
-                        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
-                        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
-                        "servings": build_usda_servings(portions.get(fdc_id, []), qns_map.get(fdc_id)),
-                        "rank": compute_usda_rank(name, category or "", is_fndds=True),
-                    }
+                rec = build_usda_record(
+                    fdc_id=fdc_id,
+                    name=name,
+                    category=fdc_to_cat.get(fdc_id),
+                    nmap_food=nutrients.get(fdc_id, {}),
+                    food_portions=portions.get(fdc_id, []),
+                    qns_grams=qns_map.get(fdc_id),
+                    is_fndds=True,
+                    drop_prefix="fndds",
+                    drops=drops,
                 )
+                if rec is not None:
+                    records.append(rec)
     return records
 
 
@@ -629,17 +676,7 @@ def load_sr_legacy(
             for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
                 units[r["id"].strip()] = tidy_ws(r["name"])
 
-        # Nutrients
-        nutrients: dict[str, dict[str, float]] = defaultdict(dict)
-        with zf.open(find_zip_member(zf, "food_nutrient.csv")) as f:
-            for r in csv.DictReader(io.TextIOWrapper(f, "utf-8-sig")):
-                canon = nmap.get(r["nutrient_id"].strip())
-                if not canon:
-                    continue
-                val = parse_float(r.get("amount"))
-                if val is None or val < 0:
-                    continue
-                nutrients[r["fdc_id"].strip()][canon] = val
+        nutrients = load_nutrients(zf, nmap)
 
         # Portions
         portions: dict[str, list[tuple[str, float]]] = defaultdict(list)
@@ -677,40 +714,19 @@ def load_sr_legacy(
                         drops["sr_duplicate_chain_item"] += 1
                         continue
 
-                nmap_food = nutrients.get(fdc_id, {})
-                kcal = nmap_food.get("kcal")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_gen")
-                if kcal is None:
-                    kcal = nmap_food.get("kcal_atwater_spec")
-                if kcal is None:
-                    drops["sr_missing_energy"] += 1
-                    continue
-                if kcal > 905:
-                    drops["sr_kcal_over_905"] += 1
-                    continue
-
-                records.append(
-                    {
-                        "key": f"usda:{fdc_id}",
-                        "source": "usda",
-                        "name": name,
-                        "brand": None,
-                        "category": category or None,
-                        "kcal": round(kcal, 2),
-                        "protein": round(nmap_food.get("protein", 0.0), 2),
-                        "carbs": round(nmap_food.get("carbs", 0.0), 2),
-                        "fat": round(nmap_food.get("fat", 0.0), 2),
-                        "fiber": round(nmap_food["fiber"], 2) if "fiber" in nmap_food else None,
-                        "sugar": round(nmap_food["sugar"], 2) if "sugar" in nmap_food else None,
-                        "satfat": round(nmap_food["satfat"], 2) if "satfat" in nmap_food else None,
-                        "sodium": round(nmap_food["sodium"], 2) if "sodium" in nmap_food else None,
-                        "cholesterol": round(nmap_food["cholesterol"], 2) if "cholesterol" in nmap_food else None,
-                        "potassium": round(nmap_food["potassium"], 2) if "potassium" in nmap_food else None,
-                        "servings": build_usda_servings(portions.get(fdc_id, []), None),
-                        "rank": compute_usda_rank(name, category, is_fndds=False),
-                    }
+                rec = build_usda_record(
+                    fdc_id=fdc_id,
+                    name=name,
+                    category=category,
+                    nmap_food=nutrients.get(fdc_id, {}),
+                    food_portions=portions.get(fdc_id, []),
+                    qns_grams=None,
+                    is_fndds=False,
+                    drop_prefix="sr",
+                    drops=drops,
                 )
+                if rec is not None:
+                    records.append(rec)
     return records
 
 
@@ -740,16 +756,34 @@ def is_alcohol_item(name: str, category: str) -> bool:
     return False
 
 
-def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str]]:
-    with open(json_path, "r", encoding="utf-8") as f:
-        raw_rows = json.load(f)
+def menustat_rows(path: Path):
+    # Keep the existing JSON array cache, but retain only one decoded row at a time.
+    text = path.read_text(encoding="utf-8")
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r"[ \n\r\t]*")
 
-    # Collect chain prefixes for SR Legacy dedup (from raw + normalized names)
+    def skip_space(pos: int) -> int:
+        return whitespace.match(text, pos).end()
+
+    pos = skip_space(0)
+    if text[pos:pos + 1] != "[":
+        raise ValueError("Expected a MenuStat array")
+    pos = skip_space(pos + 1)
+    if text[pos:pos + 1] != "]":
+        while True:
+            row, pos = decoder.raw_decode(text, pos)
+            yield row
+            pos = skip_space(pos)
+            if text[pos:pos + 1] != ",":
+                break
+            pos = skip_space(pos + 1)
+    if text[pos:pos + 1] != "]" or skip_space(pos + 1) != len(text):
+        raise ValueError("Invalid end of MenuStat array")
+
+
+def chain_prefixes_for(brands: set[str]) -> list[str]:
     prefix_set: set[str] = set()
-    for r in raw_rows:
-        raw_b = tidy_ws(r.get("restaurant"))
-        if not raw_b:
-            continue
+    for raw_b in brands:
         norm_b = normalize_brand(raw_b)
         for cand in (raw_b, norm_b):
             mk = normalize_match_key(cand)
@@ -776,33 +810,30 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
     if "arby s" in prefix_set or "arbys" in prefix_set:
         prefix_set.add("arby s")
         prefix_set.add("arbys")
-    if "applebee s" in prefix_set:
-        prefix_set.add("applebee s")
-    if "chili s" in prefix_set:
-        prefix_set.add("chili s")
-    if "denny s" in prefix_set:
-        prefix_set.add("denny s")
-    if "papa john s" in prefix_set:
-        prefix_set.add("papa john s")
-    if "carl s jr" in prefix_set:
-        prefix_set.add("carl s jr")
-    if "hardee s" in prefix_set:
-        prefix_set.add("hardee s")
-    chain_prefixes = sorted(prefix_set, key=len, reverse=True)
+    for spaced, compact in (
+        ("applebee s", "applebees"),
+        ("chili s", "chilis"),
+        ("denny s", "dennys"),
+        ("papa john s", "papa johns"),
+        ("carl s jr", "carls jr"),
+        ("hardee s", "hardees"),
+    ):
+        if spaced in prefix_set or compact in prefix_set:
+            prefix_set.add(spaced)
+            prefix_set.add(compact)
+    return sorted(prefix_set, key=len, reverse=True)
 
+
+def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str]]:
+    brands: set[str] = set()
     dedup: dict[tuple[str, str], tuple[int, dict]] = {}
-    optional_fields = (
-        "dietary_fiber",
-        "sugar",
-        "saturated_fat",
-        "sodium",
-        "cholesterol",
-        "potassium",
-    )
 
-    for r in raw_rows:
+    for r in menustat_rows(json_path):
         item_id = tidy_ws(r.get("menu_item_id"))
         raw_brand = tidy_ws(r.get("restaurant"))
+        # SR Legacy dedup includes brands even when the menu item is dropped.
+        if raw_brand:
+            brands.add(raw_brand)
         brand = normalize_brand(raw_brand)
         name = tidy_ws(r.get("item_name"))
         category = tidy_ws(r.get("food_category")) or None
@@ -874,7 +905,7 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
             "cholesterol": opt_vals["cholesterol"],
             "potassium": opt_vals["potassium"],
             "servings": format_restaurant_serving(r),
-            "rank": compute_restaurant_rank(brand, name, category or ""),
+            "rank": compute_restaurant_rank(name, category or ""),
         }
 
         dkey = (brand, name)
@@ -887,7 +918,7 @@ def load_menustat(json_path: Path, drops: Counter) -> tuple[list[dict], list[str
                 dedup[dkey] = (completeness, rec)
 
     records = [rec for _, rec in dedup.values()]
-    return records, chain_prefixes
+    return records, chain_prefixes_for(brands)
 
 
 def write_db(out_path: Path, rows: list[dict]) -> None:
@@ -967,22 +998,55 @@ def write_db(out_path: Path, rows: list[dict]) -> None:
     tmp_path.replace(out_path)
 
 
+def primary_cache() -> Path | None:
+    if not (ROOT / ".git").is_file() or os.environ.get("NOSH_LOCAL_CACHE_ONLY") == "1":
+        return None
+    try:
+        entries = subprocess.check_output(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=ROOT,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    first = entries.split(b"\0\0", 1)[0].split(b"\0")
+    if b"bare" in first or not first[0].startswith(b"worktree "):
+        return None
+    return Path(os.fsdecode(first[0][len(b"worktree "):])) / "tools" / ".cache"
+
+
+def cached_input(local: Path, primary: Path | None) -> Path:
+    # Only borrow completed downloads. Never give the downloader a shared path.
+    if primary is not None and not local.exists():
+        candidate = primary / local.name
+        if candidate.is_file() and candidate.stat().st_size:
+            print(f"Reusing {candidate.name} from the primary worktree")
+            return candidate
+    return local
+
+
 def main() -> int:
-    download_file(FNDDS_URL, FNDDS_ZIP)
-    download_file(SR_LEGACY_URL, SR_LEGACY_ZIP)
-    download_menustat(MENUSTAT_JSON)
+    primary = primary_cache()
+    fndds = cached_input(FNDDS_ZIP, primary)
+    legacy = cached_input(SR_LEGACY_ZIP, primary)
+    menu = cached_input(MENUSTAT_JSON, primary)
+    if fndds == FNDDS_ZIP:
+        download_file(FNDDS_URL, FNDDS_ZIP)
+    if legacy == SR_LEGACY_ZIP:
+        download_file(SR_LEGACY_URL, SR_LEGACY_ZIP)
+    if menu == MENUSTAT_JSON:
+        download_menustat(MENUSTAT_JSON)
 
     drops: Counter = Counter()
     print("Loading MenuStat ...")
-    menu_rows, chain_prefixes = load_menustat(MENUSTAT_JSON, drops)
+    menu_rows, chain_prefixes = load_menustat(menu, drops)
     print(f"  MenuStat kept: {len(menu_rows)} rows ({len(chain_prefixes)} dedup prefixes)")
 
     print("Loading FNDDS ...")
-    fndds_rows = load_fndds(FNDDS_ZIP, drops)
+    fndds_rows = load_fndds(fndds, drops)
     print(f"  FNDDS kept: {len(fndds_rows)} rows")
 
     print("Loading SR Legacy ...")
-    sr_rows = load_sr_legacy(SR_LEGACY_ZIP, chain_prefixes, drops)
+    sr_rows = load_sr_legacy(legacy, chain_prefixes, drops)
     print(f"  SR Legacy kept: {len(sr_rows)} rows")
 
     all_rows = fndds_rows + sr_rows + menu_rows
