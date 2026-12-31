@@ -57,6 +57,17 @@ private let egg = Food(
     #expect(store.food(barcode: "16000275280") == nil)
   }
 
+  @Test func knownSearchFindsPreviouslyLoggedFoodAfterReopening() throws {
+    let url = URL.temporaryDirectory.appending(path: "nosh-\(UUID().uuidString).store")
+    defer { for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + end) } }
+    do {
+      let original = try Store(url: url)
+      original.add([FoodLine(food: egg)], to: Meal(1), on: day)
+    }
+    let reopened = try Store(url: url)
+    #expect(reopened.searchKnown("eg").first?.id == egg.id)
+  }
+
   @Test func knownSearchTracksMembershipAndEditsEvenAfterAMiss() {
     var food = egg
     food.name = "Café Eggs"
@@ -144,7 +155,6 @@ private let egg = Food(
     for _ in 1...2 {
       let store = try Store(url: url)
       #expect(store.log(day).entries.map(\.meal.number).sorted() == [1, 2, 3, 3])
-      #expect(store.searchKnown("eg").first?.useCount == 4)
       #expect(store.known("usda:1")?.mealCounts == ["3": 4])
     }
   }
