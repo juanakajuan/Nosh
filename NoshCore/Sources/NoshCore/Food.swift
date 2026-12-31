@@ -54,6 +54,9 @@ public struct Food: Codable, Hashable, Sendable, Identifiable {
     barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
     base = try c.decode(Nutrients.self, forKey: .base)
     let decoded = try c.decode([Serving].self, forKey: .servings)
+    if decoded.isEmpty, decoder.userInfo[DiaryBackup.strictServings] as? Bool == true {
+      throw DiaryBackup.Failure.invalid
+    }
     servings = decoded.isEmpty ? [Serving(label: "1 serving", scale: 1)] : decoded
   }
 

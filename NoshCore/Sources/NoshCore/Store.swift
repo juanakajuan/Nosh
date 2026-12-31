@@ -173,6 +173,42 @@ public struct KnownFood: Sendable, Identifiable {
     ((try? context.fetch(Self.diaryFetch)) ?? []).compactMap(\.value)
   }
 
+  public func diaryBackup() async throws -> Data {
+    let startingRevision = revision
+    let data = try await Self.snapshot(from: context.container)
+    try Task.checkCancellation()
+    guard startingRevision == revision else { throw CancellationError() }
+    return data
+  }
+
+  @concurrent private static func snapshot(from container: ModelContainer) async throws -> Data {
+    let context = ModelContext(container)
+    var fetch = diaryFetch
+    fetch.includePendingChanges = false
+    let entries = try context.fetch(fetch, batchSize: 512).map { record in
+      guard let entry = record.value, entry.meal.key == record.meal else { throw DiaryBackup.Failure.invalid }
+      return entry
+    }
+    return try DiaryBackup(entries: entries).encoded()
+  }
+
+  /// Recheck IDs at confirmation time. A separate context keeps a failed save isolated.
+  public func importDiary(_ backup: DiaryBackup) throws -> Int {
+    let writer = ModelContext(context.container)
+    writer.autosaveEnabled = false
+    var fetch = FetchDescriptor<EntryRecord>()
+    fetch.propertiesToFetch = [\.id]
+    let existing = Set(try context.fetch(fetch).map(\.id))
+    let additions = backup.entries.filter { !existing.contains($0.id) }
+    guard !additions.isEmpty else { return 0 }
+    for entry in additions { writer.insert(EntryRecord(entry)) }
+    try writer.save()
+    dayCache.removeAll()
+    revision += 1
+    onChange?()
+    return additions.count
+  }
+
   public func exportCSV(to url: URL) async throws {
     let startingRevision = revision
     let temporary = url.deletingLastPathComponent().appending(path: UUID().uuidString)
