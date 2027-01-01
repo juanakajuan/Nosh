@@ -81,8 +81,15 @@ def main() -> int:
             SELECT brand, guide_year, count(*) FROM food
             WHERE guide_year IS NOT NULL GROUP BY brand, guide_year ORDER BY brand
         """).fetchall()
-        expected = [("Chick-fil-A", 2026, 40), ("Chipotle", 2025, 25),
-                    ("In-N-Out Burger", 2026, 13), ("Panda Express", 2026, 27)]
+        expected = [
+            ("Arby's", 2027, 58),
+            ("Chick-fil-A", 2026, 40),
+            ("Chipotle", 2025, 25),
+            ("Dunkin'", 2027, 109),
+            ("In-N-Out Burger", 2026, 13),
+            ("Panda Express", 2026, 27),
+            ("Sonic", 2026, 150),
+        ]
         if list(map(tuple, coverage)) != expected:
             fail(f"Unexpected restaurant guide coverage: {list(map(tuple, coverage))}")
         print(f"Restaurant guide coverage: {expected}")

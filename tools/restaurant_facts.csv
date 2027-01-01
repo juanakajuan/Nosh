@@ -1,106 +1,423 @@
-brand,name,guide_year,serving,kcal,protein,carbs,fat,fiber,sugar,satfat,sodium,cholesterol
-Chick-fil-A,Chick n Minis,2026,127 g,360,20,41,13,2,8,4,1060,60
-Chick-fil-A,Hash Browns,2026,77 g,270,3,23,18,3,0,2.5,440,0
-Chick-fil-A,Buttered Biscuit,2026,81 g,350,4,53,15,2,16,6,760,0
-Chick-fil-A,"Fruit Cup, Medium",2026,125 g,70,1,16,0,2,12,0,0,0
-Chick-fil-A,"Fruit Cup, Large",2026,215 g,120,1,28,0,4,21,0,0,0
-Chick-fil-A,Chick Fil a Chicken Biscuit,2026,153 g,460,19,45,23,2,6,8,1510,45
-Chick-fil-A,"Bacon, Egg & Cheese Muffin",2026,126 g,300,16,28,13,1,2,6,710,180
-Chick-fil-A,"Sausage, Egg & Cheese Biscuit",2026,192 g,620,22,38,42,2,4,18,1510,205
-Chick-fil-A,"Bacon, Egg & Cheese Biscuit",2026,145 g,420,15,38,23,2,4,11,1220,180
-Chick-fil-A,Egg White Grill,2026,172 g,300,27,29,8,1,2,4,990,65
-Chick-fil-A,Chick Fil a Deluxe Sandwich,2026,247 g,490,32,43,21,1,7,6,1710,85
-Chick-fil-A,Spicy Deluxe Sandwich,2026,259 g,540,34,46,24,2,7,8,1890,85
-Chick-fil-A,Spicy Deluxe Sandwich w/ Colby Jack Cheese,2026,259 g,540,33,46,24,2,7,8,1890,85
-Chick-fil-A,Grilled Chicken Club Sandwich,2026,237 g,520,37,45,22,3,12,8,1055,105
-Chick-fil-A,Chick Fil a Nuggets,2026,113 g,250,27,11,11,0,1,2.5,1210,85
-Chick-fil-A,12 Chick Fil a Nuggets,2026,170 g,380,40,16,17,0,1,3.5,1820,125
-Chick-fil-A,8 Grilled Nuggets,2026,95 g,130,25,1,3,0,1,0.5,440,85
-Chick-fil-A,12 Grilled Nuggets,2026,142 g,200,38,2,4.5,0,1,1,660,130
-Chick-fil-A,2 Chick n Strips,2026,91 g,200,19,11,9,0,1,2,580,50
-Chick-fil-A,3 Chick n Strips,2026,136 g,310,29,16,14,0,2,2.5,870,75
-Chick-fil-A,4 Chick n Strips,2026,181 g,410,39,22,19,0,2,3.5,1150,100
-Chick-fil-A,Chick Fil a Chicken Sandwich,2026,183 g,420,29,41,16,1,6,3.5,1470,70
-Chick-fil-A,Spicy Sandwich,2026,188 g,450,28,44,18,1,6,4,1740,65
-Chick-fil-A,Grilled Chicken Sandwich,2026,206 g,390,28,45,11,3,11,2.5,765,75
-Chick-fil-A,"Waffle Potato Fries, Small",2026,96 g,320,4,35,19,4,1,3,190,0
-Chick-fil-A,"Waffle Potato Fries, Medium",2026,125 g,420,5,45,24,5,1,4,240,0
-Chick-fil-A,"Waffle Potato Fries, Large",2026,179 g,600,7,65,35,7,1,5,340,0
-Chick-fil-A,Chicken Noodle Soup,2026,252 g,190,11,27,4.5,2,2,1,1290,30
-Chick-fil-A,Chicken Tortilla Soup,2026,265 g,350,25,39,11,18,4,2.5,1115,50
-Chick-fil-A,Chocolate Chunk Cookie,2026,78 g,370,5,49,17,3,26,9,230,15
-Chick-fil-A,Barbeque Sauce,2026,28 g,45,0,11,0,0,9,0,200,0
-Chick-fil-A,Chick Fil a Sauce,2026,28 g,140,0,6,13,0,6,2,170,10
-Chick-fil-A,Honey Mustard Sauce,2026,28 g,50,0,11,0,0,10,0,160,0
-Chick-fil-A,Polynesian Sauce,2026,28 g,110,0,14,6,0,13,1,210,0
-Chick-fil-A,Avocado Lime Ranch Dressing,2026,57 g,310,1,3,32,1,2,5,520,25
-Chick-fil-A,Creamy Salsa Dressing,2026,57 g,290,1,2,31,0,1,5,630,25
-Chick-fil-A,Fat Free Honey Mustard Dressing,2026,57 g,90,0,22,0,1,18,0,330,0
-Chick-fil-A,Light Balsamic Vinaigrette Dressing,2026,57 g,80,0,10,4,0,9,0.5,360,0
-Chick-fil-A,Light Italian Dressing,2026,57 g,25,0,3,1,0,2,0,470,0
-Chick-fil-A,Zesty Apple Cider Vinaigrette,2026,56 g,230,0,16,19,0,14,3,450,0
-Chipotle,Flour Tortilla,2025,1 tortilla,320,8,50,9,3,0,0.5,600,0
-Chipotle,Brown Rice,2025,4 oz,210,4,36,6,2,0,0,190,0
-Chipotle,White Rice,2025,4 oz,210,4,40,4,1,0,1,350,0
-Chipotle,Black Beans,2025,4 oz,130,8,22,1.5,7,2,0,210,0
-Chipotle,Pinto Beans,2025,4 oz,130,8,21,1.5,8,1,0,210,0
-Chipotle,Fajita Vegetables,2025,2 oz,20,1,5,0,1,2,0,150,0
-Chipotle,Barbacoa,2025,4 oz,170,24,2,7,1,0,2.5,530,65
-Chipotle,Chicken,2025,4 oz,180,32,0,7,0,0,3,310,125
-Chipotle,Carnitas,2025,4 oz,210,23,0,12,0,0,7,450,65
-Chipotle,Steak,2025,4 oz,150,21,1,6,1,0,2.5,330,80
-Chipotle,Sofritas,2025,4 oz,150,8,9,10,3,5,1.5,560,0
-Chipotle,Fresh Tomato Salsa,2025,4 oz,25,0,4,0,1,1,0,550,0
-Chipotle,Roasted Chili Corn Salsa,2025,4 oz,80,3,16,1.5,3,4,0,330,0
-Chipotle,Tomatillo Green Chili Salsa,2025,2 fl oz,15,0,4,0,0,2,0,260,0
-Chipotle,Tomatillo Red Chili Salsa,2025,2 fl oz,30,0,4,0,1,0,0,500,0
-Chipotle,Cheese,2025,1 oz,110,6,1,8,0,0,5,190,30
-Chipotle,Sour Cream,2025,2 oz,110,2,2,9,0,2,7,30,40
-Chipotle,Guacamole,2025,4 oz,230,2,8,22,6,1,3.5,370,0
-Chipotle,"Queso, 2 oz",2025,2 oz,120,5,4,9,0,1,6,250,30
-Chipotle,"Queso, 4 oz",2025,4 oz,240,10,7,18,0,2,12,490,60
-Chipotle,"Queso, Large",2025,8 oz,480,20,14,37,,5,23,980,120
-Chipotle,"Romaine Lettuce, for Tacos",2025,1 oz,5,0,1,0,1,0,0,0,0
-Chipotle,Chips,2025,4 oz,540,7,73,25,7,1,3.5,390,0
-Chipotle,"Chips, Large",2025,6 oz,810,11,110,38,11,2,5,590,0
-Chipotle,Vinaigrette,2025,2 fl oz,220,1,18,16,1,12,2.5,850,0
-In-N-Out Burger,Double Double Burger w/ Onion,2026,287 g,610,34,42,34,2,9,15,1670,110
-In-N-Out Burger,"Double Double Burger w/ Onion, Mustard & Ketchup",2026,280 g,550,34,41,27,2,10,14,1600,105
-In-N-Out Burger,Protein Style Double Double Burger w/ Onion,2026,289 g,460,30,12,32,2,7,15,1390,110
-In-N-Out Burger,Cheeseburger w/ Onion,2026,229 g,440,20,40,21,2,9,8,1080,55
-In-N-Out Burger,"Cheeseburger w/ Onion, Mustard & Ketchup",2026,222 g,380,20,39,15,2,9,7,1020,55
-In-N-Out Burger,Protein Style Cheeseburger w/ Onion,2026,231 g,280,16,11,19,2,7,8,800,55
-In-N-Out Burger,Hamburger w/ Onion,2026,209 g,370,16,38,16,2,8,5,670,35
-In-N-Out Burger,"Hamburger w/ Onion, Mustard & Ketchup",2026,202 g,310,16,38,10,2,9,4,610,35
-In-N-Out Burger,Protein Style Hamburger w/ Onion,2026,211 g,210,12,9,14,2,6,4.5,390,35
-In-N-Out Burger,French Fries,2026,125 g,360,6,49,15,6,0,1.5,150,0
-In-N-Out Burger,Chocolate Shake,2026,15 fl oz,610,16,74,30,0,61,19,370,110
-In-N-Out Burger,Vanilla Shake,2026,15 fl oz,590,16,66,31,0,55,20,360,115
-In-N-Out Burger,Strawberry Shake,2026,15 fl oz,610,15,74,30,0,63,19,350,110
-Panda Express,Chow Mein,2026,12 oz,520,14,89,12,5,11,2,1040,0
-Panda Express,Chow Fun,2026,12 oz,580,13,103,13,1,8,1,1570,0
-Panda Express,Fried Rice,2026,12 oz,610,15,109,13,3,2,3,810,120
-Panda Express,White Steamed Rice,2026,12 oz,570,11,129,0,0,0,0,0,0
-Panda Express,Eggplant Tofu,2026,6.1 oz,310,8,23,21,4,15,4,350,0
-Panda Express,Black Pepper Chicken,2026,6.3 oz,200,15,9,12,1,3,2,1070,50
-Panda Express,Kung Pao Chicken,2026,6.7 oz,270,20,16,14,2,7,3,1300,55
-Panda Express,Grilled Teriyaki Chicken,2026,6.1 oz,280,38,13,9,0,9,3,610,180
-Panda Express,Mushroom Chicken,2026,5.7 oz,180,13,12,9,1,5,2,820,45
-Panda Express,Orange Chicken,2026,6.2 oz,560,19,63,25,1,24,5,1000,65
-Panda Express,String Bean Chicken Breast,2026,5.6 oz,210,15,15,10,3,7,2,600,40
-Panda Express,SweetFire Chicken Breast,2026,5.8 oz,360,15,40,15,2,19,3,370,45
-Panda Express,Beijing Beef,2026,5.6 oz,480,14,46,27,2,21,5,600,35
-Panda Express,Broccoli Beef,2026,6.3 oz,190,17,14,7,2,7,2,600,30
-Panda Express,Honey Walnut Shrimp,2026,4.4 oz,340,13,28,20,1,6,3,790,90
-Panda Express,Chicken Egg Roll,2026,2.75 oz,200,6,20,10,2,2,2,340,20
-Panda Express,3 Chicken Potstickers,2026,3.3 oz,160,6,20,6,1,2,1.5,250,20
-Panda Express,3 Cream Cheese Rangoons,2026,2.4 oz,190,5,24,8,2,1,5,180,35
-Panda Express,Veggie Spring Rolls,2026,3.5 oz,240,4,24,14,2,0,2,560,0
-Panda Express,"Hot & Sour Soup, Cup",2026,12.2 oz,140,9,16,4,1,4,1,1000,65
-Panda Express,"Hot & Sour Soup, Bowl",2026,17.4 oz,170,10,20,6,1,6,1,1260,90
-Panda Express,Teriyaki Sauce,2026,1.8 oz,70,0,16,0,0,14,0,380,0
-Panda Express,Sweet & Sour Sauce,2026,1.8 oz,70,0,21,0,0,20,0,120,0
-Panda Express,Chili Sauce,2026,7 g,10,0,2,0,0,2,0,130,0
-Panda Express,Soy Sauce,2026,6 g,5,0,0,0,0,0,0,380,0
-Panda Express,Potsticker Sauce,2026,11.4 g,10,0,3,0,0,2,0,290,0
-Panda Express,Hot Mustard,2026,7 g,10,0,0,1,0,0,0,115,0
+brand,name,guide_year,serving,kcal,protein,carbs,fat,fiber,sugar,satfat,sodium,cholesterol,potassium
+Chick-fil-A,Chick n Minis,2026,127 g,360,20,41,13,2,8,4,1060,60,
+Chick-fil-A,Hash Browns,2026,77 g,270,3,23,18,3,0,2.5,440,0,
+Chick-fil-A,Buttered Biscuit,2026,81 g,350,4,53,15,2,16,6,760,0,
+Chick-fil-A,"Fruit Cup, Medium",2026,125 g,70,1,16,0,2,12,0,0,0,
+Chick-fil-A,"Fruit Cup, Large",2026,215 g,120,1,28,0,4,21,0,0,0,
+Chick-fil-A,Chick Fil a Chicken Biscuit,2026,153 g,460,19,45,23,2,6,8,1510,45,
+Chick-fil-A,"Bacon, Egg & Cheese Muffin",2026,126 g,300,16,28,13,1,2,6,710,180,
+Chick-fil-A,"Sausage, Egg & Cheese Biscuit",2026,192 g,620,22,38,42,2,4,18,1510,205,
+Chick-fil-A,"Bacon, Egg & Cheese Biscuit",2026,145 g,420,15,38,23,2,4,11,1220,180,
+Chick-fil-A,Egg White Grill,2026,172 g,300,27,29,8,1,2,4,990,65,
+Chick-fil-A,Chick Fil a Deluxe Sandwich,2026,247 g,490,32,43,21,1,7,6,1710,85,
+Chick-fil-A,Spicy Deluxe Sandwich,2026,259 g,540,34,46,24,2,7,8,1890,85,
+Chick-fil-A,Spicy Deluxe Sandwich w/ Colby Jack Cheese,2026,259 g,540,33,46,24,2,7,8,1890,85,
+Chick-fil-A,Grilled Chicken Club Sandwich,2026,237 g,520,37,45,22,3,12,8,1055,105,
+Chick-fil-A,Chick Fil a Nuggets,2026,113 g,250,27,11,11,0,1,2.5,1210,85,
+Chick-fil-A,12 Chick Fil a Nuggets,2026,170 g,380,40,16,17,0,1,3.5,1820,125,
+Chick-fil-A,8 Grilled Nuggets,2026,95 g,130,25,1,3,0,1,0.5,440,85,
+Chick-fil-A,12 Grilled Nuggets,2026,142 g,200,38,2,4.5,0,1,1,660,130,
+Chick-fil-A,2 Chick n Strips,2026,91 g,200,19,11,9,0,1,2,580,50,
+Chick-fil-A,3 Chick n Strips,2026,136 g,310,29,16,14,0,2,2.5,870,75,
+Chick-fil-A,4 Chick n Strips,2026,181 g,410,39,22,19,0,2,3.5,1150,100,
+Chick-fil-A,Chick Fil a Chicken Sandwich,2026,183 g,420,29,41,16,1,6,3.5,1470,70,
+Chick-fil-A,Spicy Sandwich,2026,188 g,450,28,44,18,1,6,4,1740,65,
+Chick-fil-A,Grilled Chicken Sandwich,2026,206 g,390,28,45,11,3,11,2.5,765,75,
+Chick-fil-A,"Waffle Potato Fries, Small",2026,96 g,320,4,35,19,4,1,3,190,0,
+Chick-fil-A,"Waffle Potato Fries, Medium",2026,125 g,420,5,45,24,5,1,4,240,0,
+Chick-fil-A,"Waffle Potato Fries, Large",2026,179 g,600,7,65,35,7,1,5,340,0,
+Chick-fil-A,Chicken Noodle Soup,2026,252 g,190,11,27,4.5,2,2,1,1290,30,
+Chick-fil-A,Chicken Tortilla Soup,2026,265 g,350,25,39,11,18,4,2.5,1115,50,
+Chick-fil-A,Chocolate Chunk Cookie,2026,78 g,370,5,49,17,3,26,9,230,15,
+Chick-fil-A,Barbeque Sauce,2026,28 g,45,0,11,0,0,9,0,200,0,
+Chick-fil-A,Chick Fil a Sauce,2026,28 g,140,0,6,13,0,6,2,170,10,
+Chick-fil-A,Honey Mustard Sauce,2026,28 g,50,0,11,0,0,10,0,160,0,
+Chick-fil-A,Polynesian Sauce,2026,28 g,110,0,14,6,0,13,1,210,0,
+Chick-fil-A,Avocado Lime Ranch Dressing,2026,57 g,310,1,3,32,1,2,5,520,25,
+Chick-fil-A,Creamy Salsa Dressing,2026,57 g,290,1,2,31,0,1,5,630,25,
+Chick-fil-A,Fat Free Honey Mustard Dressing,2026,57 g,90,0,22,0,1,18,0,330,0,
+Chick-fil-A,Light Balsamic Vinaigrette Dressing,2026,57 g,80,0,10,4,0,9,0.5,360,0,
+Chick-fil-A,Light Italian Dressing,2026,57 g,25,0,3,1,0,2,0,470,0,
+Chick-fil-A,Zesty Apple Cider Vinaigrette,2026,56 g,230,0,16,19,0,14,3,450,0,
+Chipotle,Flour Tortilla,2025,1 tortilla,320,8,50,9,3,0,0.5,600,0,
+Chipotle,Brown Rice,2025,4 oz,210,4,36,6,2,0,0,190,0,
+Chipotle,White Rice,2025,4 oz,210,4,40,4,1,0,1,350,0,
+Chipotle,Black Beans,2025,4 oz,130,8,22,1.5,7,2,0,210,0,
+Chipotle,Pinto Beans,2025,4 oz,130,8,21,1.5,8,1,0,210,0,
+Chipotle,Fajita Vegetables,2025,2 oz,20,1,5,0,1,2,0,150,0,
+Chipotle,Barbacoa,2025,4 oz,170,24,2,7,1,0,2.5,530,65,
+Chipotle,Chicken,2025,4 oz,180,32,0,7,0,0,3,310,125,
+Chipotle,Carnitas,2025,4 oz,210,23,0,12,0,0,7,450,65,
+Chipotle,Steak,2025,4 oz,150,21,1,6,1,0,2.5,330,80,
+Chipotle,Sofritas,2025,4 oz,150,8,9,10,3,5,1.5,560,0,
+Chipotle,Fresh Tomato Salsa,2025,4 oz,25,0,4,0,1,1,0,550,0,
+Chipotle,Roasted Chili Corn Salsa,2025,4 oz,80,3,16,1.5,3,4,0,330,0,
+Chipotle,Tomatillo Green Chili Salsa,2025,2 fl oz,15,0,4,0,0,2,0,260,0,
+Chipotle,Tomatillo Red Chili Salsa,2025,2 fl oz,30,0,4,0,1,0,0,500,0,
+Chipotle,Cheese,2025,1 oz,110,6,1,8,0,0,5,190,30,
+Chipotle,Sour Cream,2025,2 oz,110,2,2,9,0,2,7,30,40,
+Chipotle,Guacamole,2025,4 oz,230,2,8,22,6,1,3.5,370,0,
+Chipotle,"Queso, 2 oz",2025,2 oz,120,5,4,9,0,1,6,250,30,
+Chipotle,"Queso, 4 oz",2025,4 oz,240,10,7,18,0,2,12,490,60,
+Chipotle,"Queso, Large",2025,8 oz,480,20,14,37,,5,23,980,120,
+Chipotle,"Romaine Lettuce, for Tacos",2025,1 oz,5,0,1,0,1,0,0,0,0,
+Chipotle,Chips,2025,4 oz,540,7,73,25,7,1,3.5,390,0,
+Chipotle,"Chips, Large",2025,6 oz,810,11,110,38,11,2,5,590,0,
+Chipotle,Vinaigrette,2025,2 fl oz,220,1,18,16,1,12,2.5,850,0,
+In-N-Out Burger,Double Double Burger w/ Onion,2026,287 g,610,34,42,34,2,9,15,1670,110,
+In-N-Out Burger,"Double Double Burger w/ Onion, Mustard & Ketchup",2026,280 g,550,34,41,27,2,10,14,1600,105,
+In-N-Out Burger,Protein Style Double Double Burger w/ Onion,2026,289 g,460,30,12,32,2,7,15,1390,110,
+In-N-Out Burger,Cheeseburger w/ Onion,2026,229 g,440,20,40,21,2,9,8,1080,55,
+In-N-Out Burger,"Cheeseburger w/ Onion, Mustard & Ketchup",2026,222 g,380,20,39,15,2,9,7,1020,55,
+In-N-Out Burger,Protein Style Cheeseburger w/ Onion,2026,231 g,280,16,11,19,2,7,8,800,55,
+In-N-Out Burger,Hamburger w/ Onion,2026,209 g,370,16,38,16,2,8,5,670,35,
+In-N-Out Burger,"Hamburger w/ Onion, Mustard & Ketchup",2026,202 g,310,16,38,10,2,9,4,610,35,
+In-N-Out Burger,Protein Style Hamburger w/ Onion,2026,211 g,210,12,9,14,2,6,4.5,390,35,
+In-N-Out Burger,French Fries,2026,125 g,360,6,49,15,6,0,1.5,150,0,
+In-N-Out Burger,Chocolate Shake,2026,15 fl oz,610,16,74,30,0,61,19,370,110,
+In-N-Out Burger,Vanilla Shake,2026,15 fl oz,590,16,66,31,0,55,20,360,115,
+In-N-Out Burger,Strawberry Shake,2026,15 fl oz,610,15,74,30,0,63,19,350,110,
+Panda Express,Chow Mein,2026,12 oz,520,14,89,12,5,11,2,1040,0,
+Panda Express,Chow Fun,2026,12 oz,580,13,103,13,1,8,1,1570,0,
+Panda Express,Fried Rice,2026,12 oz,610,15,109,13,3,2,3,810,120,
+Panda Express,White Steamed Rice,2026,12 oz,570,11,129,0,0,0,0,0,0,
+Panda Express,Eggplant Tofu,2026,6.1 oz,310,8,23,21,4,15,4,350,0,
+Panda Express,Black Pepper Chicken,2026,6.3 oz,200,15,9,12,1,3,2,1070,50,
+Panda Express,Kung Pao Chicken,2026,6.7 oz,270,20,16,14,2,7,3,1300,55,
+Panda Express,Grilled Teriyaki Chicken,2026,6.1 oz,280,38,13,9,0,9,3,610,180,
+Panda Express,Mushroom Chicken,2026,5.7 oz,180,13,12,9,1,5,2,820,45,
+Panda Express,Orange Chicken,2026,6.2 oz,560,19,63,25,1,24,5,1000,65,
+Panda Express,String Bean Chicken Breast,2026,5.6 oz,210,15,15,10,3,7,2,600,40,
+Panda Express,SweetFire Chicken Breast,2026,5.8 oz,360,15,40,15,2,19,3,370,45,
+Panda Express,Beijing Beef,2026,5.6 oz,480,14,46,27,2,21,5,600,35,
+Panda Express,Broccoli Beef,2026,6.3 oz,190,17,14,7,2,7,2,600,30,
+Panda Express,Honey Walnut Shrimp,2026,4.4 oz,340,13,28,20,1,6,3,790,90,
+Panda Express,Chicken Egg Roll,2026,2.75 oz,200,6,20,10,2,2,2,340,20,
+Panda Express,3 Chicken Potstickers,2026,3.3 oz,160,6,20,6,1,2,1.5,250,20,
+Panda Express,3 Cream Cheese Rangoons,2026,2.4 oz,190,5,24,8,2,1,5,180,35,
+Panda Express,Veggie Spring Rolls,2026,3.5 oz,240,4,24,14,2,0,2,560,0,
+Panda Express,"Hot & Sour Soup, Cup",2026,12.2 oz,140,9,16,4,1,4,1,1000,65,
+Panda Express,"Hot & Sour Soup, Bowl",2026,17.4 oz,170,10,20,6,1,6,1,1260,90,
+Panda Express,Teriyaki Sauce,2026,1.8 oz,70,0,16,0,0,14,0,380,0,
+Panda Express,Sweet & Sour Sauce,2026,1.8 oz,70,0,21,0,0,20,0,120,0,
+Panda Express,Chili Sauce,2026,7 g,10,0,2,0,0,2,0,130,0,
+Panda Express,Soy Sauce,2026,6 g,5,0,0,0,0,0,0,380,0,
+Panda Express,Potsticker Sauce,2026,11.4 g,10,0,3,0,0,2,0,290,0,
+Panda Express,Hot Mustard,2026,7 g,10,0,0,1,0,0,0,115,0,
+Arby's,Classic Roast Beef Sandwich,2027,154 g,360,23,37,14,2,5,5,970,50,
+Arby's,Double Roast Beef Sandwich,2027,239 g,510,38,38,24,2,5,9,1610,95,
+Arby's,1/2 Pound Roast Beef Sandwich,2027,295 g,610,48,38,30,2,5,12,2040,130,
+Arby's,Classic Beef n Cheddar Sandwich,2027,195 g,450,23,45,20,2,9,6,1280,50,
+Arby's,Double Beef N Cheddar Sandwich,2027,301 g,630,39,48,32,2,9,11,2100,100,
+Arby's,1/2 Pound Beef N Cheddar Sandwich,2027,358 g,740,49,48,39,2,9,14,2530,130,
+Arby's,Classic French Dip & Swiss Sandwich,2027,324 g,530,34,50,21,2,3,10,2540,85,
+Arby's,Crispy Fish Sandwich,2027,228 g,560,20,65,25,0,9,4,1000,45,
+Arby's,Reuben Sandwich,2027,308 g,680,37,62,31,4,5,8,2420,80,
+Arby's,Roast Turkey Ranch & Bacon Sandwich,2027,360 g,800,46,79,34,5,16,10,2480,70,
+Arby's,Roast Beef Gyro,2027,273 g,540,24,48,29,3,5,7,1300,60,
+Arby's,Buffalo Chicken Slider,2027,92 g,260,10,26,12,1,3,2,910,25,
+Arby's,"Curly Fries, Kids",2027,77 g,250,3,29,13,3,0,2,560,0,
+Arby's,"Curly Fries, Small",2027,77 g,250,3,29,13,3,0,2,570,0,
+Arby's,"Curly Fries, Medium",2027,128 g,410,5,49,22,5,0,3,940,0,
+Arby's,"Curly Fries, Large",2027,170 g,550,6,65,29,6,0,4,1250,0,
+Arby's,2 Potato Cakes,2027,100 g,250,2,23,14,2,0,2,430,0,
+Arby's,3 Potato Cakes,2027,150 g,370,3,35,21,4,0,3,650,0,
+Arby's,4 Potato Cakes,2027,200 g,490,4,46,28,5,0,4.5,860,0,
+Arby's,4 Mozzarella Sticks,2027,137 g,440,19,37,23,2,3,9,1410,35,
+Arby's,6 Mozzarella Sticks,2027,206 g,650,29,56,35,3,4,14,2110,55,
+Arby's,5 Jalapeno Bites,2027,110 g,290,5,31,17,2,3,6,660,25,
+Arby's,8 Jalapeno Bites,2027,176 g,470,8,50,27,3,4,10,1060,40,
+Arby's,Bronco Berry Sauce,2027,28 g,60,0,15,0,0,15,0,25,0,
+Arby's,Marinara Sauce,2027,28 g,20,1,4,0,1,3,0,170,0,
+Arby's,Ketchup,2027,9 g,10,0,3,0,0,2,0,85,0,
+Arby's,Apple Turnover,2027,128 g,430,4,65,18,2,39,9,210,0,
+Arby's,Cherry Turnover,2027,128 g,390,4,65,13,2,40,6,200,0,
+Arby's,"Jamocha Shake, Small",2027,372 g,540,12,88,16,1,74,10,320,50,
+Arby's,"Jamocha Shake, Large",2027,687 g,980,22,161,28,1,136,18,600,90,
+Arby's,"Vanilla Shake, Small",2027,361 g,480,12,70,17,0,64,11,300,55,
+Arby's,"Vanilla Shake, Large",2027,672 g,870,23,129,29,1,119,19,560,95,
+Arby's,Tree Top Applesauce,2027,91 g,45,0,13,0,2,11,0,0,0,
+Arby's,Nestle Pure Life Bottled Water,2027,479 g,0,0,0,0,0,0,0,0,0,
+Arby's,Shamrock Farms Low Fat White Milk,2027,214 g,90,7,10,2,0,10,1.5,105,10,
+Arby's,Shamrock Farms Lowfat Chocolate Milk,2027,218 g,150,7,26,2.5,1,23,1.5,170,10,
+Arby's,Sausage Biscuit,2027,144 g,500,12,36,33,1,3,15,1450,40,
+Arby's,Bacon Biscuit,2027,104 g,340,10,36,17,1,3,10,1180,15,
+Arby's,Ham Biscuit,2027,140 g,340,13,37,16,1,4,9,1420,30,
+Arby's,Chicken Biscuit,2027,134 g,390,13,44,18,2,2,9,1330,20,
+Arby's,"Bacon, Egg & Cheese Sourdough",2027,163 g,470,23,46,22,2,5,8,1260,145,
+Arby's,"Bacon, Egg & Cheese Croissant",2027,132 g,430,18,29,26,1,4,13,1010,175,
+Arby's,"Bacon, Egg & Cheese Biscuit",2027,166 g,470,18,37,28,1,4,14,1720,145,
+Arby's,"Bacon, Egg & Cheese Wrap",2027,146 g,410,18,29,24,1,2,9,1330,150,
+Arby's,"Sausage, Egg & Cheese Sourdough",2027,203 g,630,24,47,38,2,5,13,1450,175,
+Arby's,"Sausage, Egg & Cheese Croissant",2027,172 g,580,19,30,43,1,4,19,1200,205,
+Arby's,"Sausage, Egg & Cheese Biscuit",2027,206 g,630,19,39,44,1,4,20,1910,175,
+Arby's,"Sausage, Egg & Cheese Wrap",2027,181 g,550,17,30,39,1,3,14,1420,175,
+Arby's,"Ham, Egg & Cheese Sourdough",2027,194 g,460,26,47,18,2,4,5,1290,155,
+Arby's,"Ham, Egg & Cheese Croissant",2027,162 g,410,21,30,23,1,3,11,1040,185,
+Arby's,"Ham, Egg & Cheese Biscuit",2027,196 g,460,21,38,24,1,3,12,1750,155,
+Arby's,"Ham, Egg & Cheese Wrap",2027,178 g,400,20,31,21,1,2,8,1390,165,
+Arby's,Ham & Swiss Croissant,2027,119 g,340,17,29,17,1,2,10,910,70,
+Arby's,Bacon & Cheese Croissant,2027,83 g,330,14,27,19,1,2,10,740,50,
+Arby's,Sausage & Cheese Croissant,2027,123 g,490,15,28,35,1,3,16,940,80,
+Arby's,Sausage Gravy Biscuit,2027,261 g,480,9,48,28,1,3,13,1770,20,
+Arby's,Double Sausage Gravy Biscuit,2027,522 g,960,18,95,56,3,6,27,3490,35,
+Arby's,"Coffee, 12 oz",2027,355 g,0,0,0,0,0,0,0,5,0,
+Dunkin',Chicken Bacon Sandwich,2027,1 sandwich,600,29,46,34,2,6,16,1160,110,362
+Dunkin',White Cheddar Bagel Twist,2027,1 bagel twist,390,16,64,8,4,7,4.5,760,20,142
+Dunkin',Sesame Seed Bagel,2027,1 bagel,350,12,64,5,5,7,1,630,0,152
+Dunkin',Plain Bagel,2027,1 bagel,300,11,64,1,4,7,0,620,0,126
+Dunkin',Multigrain Bagel,2027,1 bagel,380,15,63,8,8,8,1,550,0,297
+Dunkin',Everything Bagel,2027,1 bagel,340,12,67,3,5,8,0.5,630,0,182
+Dunkin',Cinnamon Raisin Bagel,2027,1 bagel,320,11,67,1,4,13,0,510,0,160
+Dunkin',"Cold Brew Coffee, Large",2027,1 drink,5,1,0,0,0,0,0,20,0,275
+Dunkin',"Cold Brew Coffee, Medium",2027,1 drink,5,0,0,0,0,0,0,15,0,206
+Dunkin',"Cold Brew Coffee, Small",2027,1 drink,5,0,0,0,0,0,0,10,0,137
+Dunkin',"Vanilla Bean Coolatta, Small",2027,1 drink,390,5,86,3,0,83,1.5,160,10,228
+Dunkin',"Vanilla Bean Coolatta, Medium",2027,1 drink,590,7,129,4.5,0,125,2.5,240,15,342
+Dunkin',"Vanilla Bean Coolatta, Large",2027,1 drink,790,10,172,6,0,167,3.5,320,20,456
+Dunkin',"Blue Raspberry Coolatta, Small",2027,1 drink,230,0,56,0,0,55,0,30,0,4
+Dunkin',"Blue Raspberry Coolatta, Large",2027,1 drink,460,0,112,0,0,110,0,60,0,9
+Dunkin',Apple n Spice Donut,2027,1 donut,230,4,31,10,1,10,4,300,0,67
+Dunkin',Apple Crumb Donut,2027,1 donut,290,5,44,11,1,21,4.5,310,0,73
+Dunkin',Apple Fritter,2027,1 fritter,470,6,47,28,2,17,12,410,0,96
+Dunkin',Apple Stick,2027,1 stick,470,4,50,30,1,24,15,440,30,78
+Dunkin',Bavarian Kreme Donut,2027,1 donut,240,4,31,11,1,11,4,310,0,59
+Dunkin',Boston Kreme Donut,2027,1 donut,270,5,39,11,1,18,4.5,320,0,81
+Dunkin',Butternut Donut,2027,1 donut,430,4,57,21,1,34,10,320,20,79
+Dunkin',Chocolate Butternut Donut,2027,1 donut,450,4,57,24,1,35,11,420,0,70
+Dunkin',Chocolate Dipped French Cruller,2027,1 donut,280,3,33,15,0,20,7,150,50,37
+Dunkin',Chocolate Frosted Donut,2027,1 donut,260,4,34,11,1,13,4.5,290,0,75
+Dunkin',Chocolate Headlight Donut,2027,1 donut,310,5,41,14,1,19,6,310,0,105
+Dunkin',Cinnamon Donut,2027,1 donut,330,4,34,20,1,13,9,320,20,66
+Dunkin',Cinnamon Stick,2027,1 stick,430,4,39,30,1,16,15,380,30,63
+Dunkin',Coconut Donut,2027,1 donut,410,4,50,21,1,28,11,320,20,89
+Dunkin',Coffee Roll,2027,1 coffee roll,390,7,48,19,2,17,8,440,0,92
+Dunkin',Double Chocolate Donut,2027,1 donut,380,4,41,23,1,22,11,430,0,75
+Dunkin',French Cruller,2027,1 donut,230,3,21,14,0,10,7,135,50,17
+Dunkin',Glazed Blueberry Donut,2027,1 donut,350,4,44,18,1,21,7,380,30,68
+Dunkin',Glazed Chocolate Donut,2027,1 donut,370,4,41,23,1,21,10,420,0,57
+Dunkin',Glazed Chocolate Stick,2027,1 stick,410,4,42,25,2,20,10,480,0,126
+Dunkin',Glazed Donut,2027,1 donut,240,4,33,11,1,13,4.5,270,0,56
+Dunkin',Glazed Jelly Stick,2027,1 stick,540,4,66,30,1,37,15,430,30,67
+Dunkin',Glazed Stick,2027,1 stick,470,4,48,30,1,24,15,380,30,64
+Dunkin',Glazed Strawberry Donut,2027,1 donut,280,4,44,10,1,23,4,280,0,67
+Dunkin',Jelly Donut,2027,1 donut,250,4,36,10,1,13,4,290,0,58
+Dunkin',Jelly Stick,2027,1 stick,500,4,57,30,1,29,15,420,30,65
+Dunkin',Lemon Donut,2027,1 donut,230,4,31,10,1,10,4,310,0,59
+Dunkin',Lemon Stick,2027,1 stick,480,4,50,30,1,24,15,460,30,67
+Dunkin',Maple Frosted Donut,2027,1 donut,260,4,35,11,1,14,4.5,280,0,59
+Dunkin',Peanut Donut,2027,1 donut,470,8,50,27,2,26,10,320,20,162
+Dunkin',Powdered Donut,2027,1 donut,330,4,34,20,1,14,9,320,20,64
+Dunkin',Powdered Stick,2027,1 stick,440,4,42,30,1,18,15,380,30,62
+Dunkin',Sour Cream Donut,2027,1 donut,360,4,49,17,1,25,7,360,10,16
+Dunkin',Strawberry Frosted Donut,2027,1 donut,260,4,35,11,1,14,4.5,280,0,59
+Dunkin',Sugared Donut,2027,1 donut,210,4,24,11,1,5,4.5,270,0,55
+Dunkin',Sugared Stick,2027,1 stick,430,4,39,30,1,16,15,380,30,62
+Dunkin',Taillight Donut,2027,1 donut,320,4,41,15,1,21,6,310,0,78
+Dunkin',Toasted Coconut Donut,2027,1 donut,430,5,52,22,3,29,11,360,20,97
+Dunkin',Vanilla Headlight Donut,2027,1 donut,310,4,41,15,1,21,6,310,0,78
+Dunkin',New Yorker Donut,2027,1 donut,330,5,44,16,1,24,6,310,0,81
+Dunkin',"Hot Coffee, Large",2027,1 drink,5,1,0,0,0,0,0,10,0,259
+Dunkin',"Hot Coffee, Medium",2027,1 drink,5,1,0,0,0,0,0,10,0,207
+Dunkin',"Hot Coffee, Small",2027,1 drink,5,0,0,0,0,0,0,5,0,155
+Dunkin',"Hot Coffee w/ Cream, Large",2027,1 drink,120,2,2,12,0,2,6,55,35,315
+Dunkin',"Hot Coffee w/ Cream, Medium",2027,1 drink,90,2,1,9,0,1,4.5,40,25,249
+Dunkin',"Hot Coffee w/ Cream, Small",2027,1 drink,60,1,1,6,0,1,3,30,20,183
+Dunkin',"Hot Coffee w/ Skim Milk, Large",2027,1 drink,25,3,3,0,0,3,0,35,0,328
+Dunkin',"Hot Coffee w/ Skim Milk, Small",2027,1 drink,15,1,2,0,0,2,0,20,0,190
+Dunkin',"Hot Coffee w/ Sugar, Large",2027,1 drink,140,1,35,0,0,35,0,10,0,260
+Dunkin',"Hot Coffee w/ Sugar, Medium",2027,1 drink,110,1,26,0,0,26,0,10,0,208
+Dunkin',"Hot Coffee w/ Sugar, Small",2027,1 drink,70,0,17,0,0,17,0,5,0,156
+Dunkin',"Mocha Swirl Hot Coffee, Small",2027,1 drink,110,1,25,0,1,23,0,20,0,318
+Dunkin',"Mocha Swirl Hot Coffee, Medium",2027,1 drink,160,2,38,0.5,2,34,0,30,0,451
+Dunkin',"Mocha Swirl Hot Coffee, Large",2027,1 drink,210,2,50,1,2,46,0,40,0,584
+Dunkin',"Hot Latte w/ Skim Milk, Large",2027,1 drink,130,12,20,0,0,18,0,170,5,665
+Dunkin',"Hot Latte w/ Skim Milk, Small",2027,1 drink,70,6,10,0,0,9,0,85,5,332
+Dunkin',"Hot Latte w/ Whole Milk, Large",2027,1 drink,230,12,19,12,0,18,7,170,35,575
+Dunkin',"Hot Latte w/ Whole Milk, Small",2027,1 drink,120,6,9,6,0,9,3.5,85,20,288
+Dunkin',"Caramel Swirl Iced Coffee, Large",2027,1 drink,230,3,52,0,0,51,0,85,5,594
+Dunkin',"Caramel Swirl Iced Coffee, Small",2027,1 drink,110,2,26,0,0,26,0,45,0,311
+Dunkin',"Iced Coffee, Large",2027,1 drink,5,1,0,0,0,0,0,20,0,275
+Dunkin',"Iced Coffee, Medium",2027,1 drink,5,0,0,0,0,0,0,15,0,206
+Dunkin',"Iced Coffee, Small",2027,1 drink,5,0,0,0,0,0,0,10,0,137
+Dunkin',"Iced Coffee w/ Cream, Large",2027,1 drink,120,2,2,12,0,2,6,65,35,330
+Dunkin',"Iced Coffee w/ Cream, Medium",2027,1 drink,90,2,1,9,0,1,4.5,45,25,247
+Dunkin',"Iced Coffee w/ Cream, Small",2027,1 drink,60,1,1,6,0,1,3,30,20,165
+Dunkin',"Iced Coffee w/ Skim Milk, Large",2027,1 drink,25,3,3,0,0,3,0,45,0,343
+Dunkin',"Iced Coffee w/ Skim Milk, Small",2027,1 drink,15,1,2,0,0,2,0,25,0,172
+Dunkin',"Iced Coffee w/ Sugar, Large",2027,1 drink,140,1,35,0,0,35,0,20,0,275
+Dunkin',"Iced Coffee w/ Sugar, Medium",2027,1 drink,110,0,26,0,0,26,0,15,0,206
+Dunkin',"Iced Coffee w/ Sugar, Small",2027,1 drink,70,0,17,0,0,17,0,10,0,138
+Dunkin',"Iced Latte w/ Skim Milk, Large",2027,1 drink,130,12,20,0,0,18,0,180,5,670
+Dunkin',"Iced Latte w/ Skim Milk, Small",2027,1 drink,70,6,10,0,0,9,0,90,5,335
+Dunkin',"Iced Latte w/ Whole Milk, Large",2027,1 drink,230,12,19,12,0,18,7,180,35,580
+Dunkin',"Iced Latte w/ Whole Milk, Small",2027,1 drink,120,6,9,6,0,9,3.5,90,20,290
+Dunkin',"Iced Green Tea Sweetened, Large",2027,1 drink,140,1,33,0,0,33,0,15,0,49
+Dunkin',"Iced Green Tea Sweetened, Small",2027,1 drink,70,1,16,0,0,16,0,10,0,24
+Dunkin',"Iced Tea Sweetened, Large",2027,1 drink,140,0,35,0,0,33,0,25,0,213
+Dunkin',"Iced Tea Sweetened, Small",2027,1 drink,70,0,17,0,0,16,0,15,0,107
+Dunkin',"Iced Tea Unsweetened, Large",2027,1 drink,5,0,2,0,0,0,0,25,0,196
+Dunkin',"Iced Tea Unsweetened, Medium",2027,1 drink,5,0,1,0,0,0,0,20,0,148
+Dunkin',"Iced Tea Unsweetened, Small",2027,1 drink,5,0,1,0,0,0,0,15,0,102
+Dunkin',Kosher Tuna Melt on a Croissant,2027,1 sandwich,570,24,32,38,1,4,17,800,110,102
+Dunkin',Corn Muffin,2027,1 muffin,460,7,73,16,1,30,3,670,70,85
+Dunkin',Coffee Cake Muffin,2027,1 muffin,590,7,88,24,2,51,8,370,65,101
+Dunkin',Chocolate Chip Muffin,2027,1 muffin,550,7,85,21,2,49,6,400,65,175
+Dunkin',Blueberry Muffin,2027,1 muffin,460,6,77,15,1,44,3,390,60,93
+Dunkin',Kosher Grilled Cheese,2027,1 sandwich,420,17,36,23,0,3,12,840,55,146
+Dunkin',English Muffin,2027,1 muffin,190,6,35,2,1,3,0,270,0,56
+Dunkin',Egg & Cheese on a Plain Bagel,2027,1 sandwich,460,19,66,13,4,8,5,1010,175,222
+Dunkin',Egg & Cheese Wake Up Wrap,2027,1 wrap,180,7,14,10,0,1,4,470,95,74
+Dunkin',Chicken Biscuit,2027,1 sandwich,460,21,46,22,1,3,11,1080,45,269
+Dunkin',Turkey Sausage Wake Up Wrap,2027,1 wrap,230,11,15,15,0,1,5,660,115,118
+Dunkin',Spam Breakfast Sandwich,2027,1 sandwich,630,20,41,42,1,6,17,1210,200,251
+Sonic,Jr Double Cheeseburger,2026,1 item,390,21,25,23,2,6,8,870,45,
+Sonic,American Cheese,2026,1 item,70,3,2,6,0,1,3.5,310,20,
+Sonic,Grilled Onions,2026,1 item,15,0,1,1,0,1,0,15,0,
+Sonic,Hatch Green Chiles,2026,1 item,5,0,0,0,0,0,0,0,0,
+Sonic,Hot Chili,2026,1 item,60,3,3,4,1,1,1.5,170,10,
+Sonic,Corn Dog,2026,1 item,230,6,23,13,1,5,4,480,15,
+Sonic,Jr Burger,2026,1 item,250,11,24,12,2,6,3.5,600,20,
+Sonic,"Tots, Small",2026,1 item,250,2,30,13,3,0,2.5,620,0,
+Sonic,Tree Top Apple Sauce,2026,1 item,45,0,13,0,2,11,0,0,0,
+Sonic,Country Fried Steak Sandwich,2026,1 item,640,16,76,29,2,9,8,1350,40,
+Sonic,Grilled Cheese Sandwich,2026,1 item,390,13,42,20,3,4,10,1130,40,
+Sonic,Philly Cheesesteak Sandwich,2026,1 item,740,45,55,39,1,8,16,1730,125,
+Sonic,Footlong Quarter Pound Coney,2026,1 item,770,31,54,48,3,9,18,2160,100,
+Sonic,Breakfast Burrito Bacon,2026,1 item,470,25,35,25,1,1,11,1540,320,
+Sonic,Breakfast Burrito Ham,2026,1 item,440,27,38,20,1,2,9,1920,330,
+Sonic,Breakfast Burrito Sausage,2026,1 item,490,23,35,28,1,1,12,1450,320,
+Sonic,Breakfast Toaster Bacon,2026,1 item,470,22,42,24,3,4,10,1940,250,
+Sonic,Breakfast Toaster Ham,2026,1 item,470,26,45,21,3,6,8,2390,265,
+Sonic,Breakfast Toaster Sausage,2026,1 item,570,23,42,34,3,4,13,1960,265,
+Sonic,SuperSonic Breakfast Burrito,2026,1 item,590,24,49,33,3,3,13,1770,320,
+Sonic,Ultimate Meat & Cheese Breakfast Burrito,2026,1 item,820,29,47,56,2,1,18,2190,355,
+Sonic,"Chili Cheese Tots, Small",2026,1 item,350,8,32,22,3,1,7,1030,25,
+Sonic,"Chili Cheese Tots, Medium",2026,1 item,540,13,48,33,5,2,11,1580,40,
+Sonic,"Chili Cheese Tots, Large",2026,1 item,840,19,77,51,8,3,16,2420,55,
+Sonic,"Tots, Medium",2026,1 item,360,3,43,19,4,0,3.5,890,0,
+Sonic,"Tots, Large",2026,1 item,580,5,69,31,6,1,6,1450,0,
+Sonic,"Sonic Blast w/ Oreo Cookie Pieces, Mini",2026,1 item,370,7,58,13,1,45,7,390,45,
+Sonic,"Sonic Blast w/ Oreo Cookie Pieces, Small",2026,1 item,580,11,92,21,1,70,12,610,75,
+Sonic,"Sonic Blast w/ Oreo Cookie Pieces, Medium",2026,1 item,770,15,121,28,2,93,16,800,100,
+Sonic,"Caramel Shake, Mini",2026,1 drink,380,7,56,15,0,47,12,320,45,
+Sonic,"Caramel Shake, Small",2026,1 drink,580,11,87,22,0,74,17,520,80,
+Sonic,"Caramel Shake, Medium",2026,1 drink,730,14,112,26,0,94,20,690,100,
+Sonic,"Caramel Shake, Large",2026,1 drink,1070,22,166,37,0,140,28,1050,155,
+Sonic,"Chocolate Shake, Mini",2026,1 drink,370,7,56,15,1,48,12,340,45,
+Sonic,"Chocolate Shake, Small",2026,1 drink,570,11,87,22,1,75,17,540,80,
+Sonic,"Chocolate Shake, Medium",2026,1 drink,720,14,112,27,1,95,20,720,100,
+Sonic,"Chocolate Shake, Large",2026,1 drink,1050,22,167,39,2,142,28,1100,155,
+Sonic,"Hot Fudge Shake, Mini",2026,1 drink,410,7,59,17,1,50,13,290,45,
+Sonic,"Hot Fudge Shake, Small",2026,1 drink,600,11,91,24,1,77,18,490,80,
+Sonic,"Hot Fudge Shake, Medium",2026,1 drink,780,15,119,30,1,100,23,630,100,
+Sonic,"Hot Fudge Shake, Large",2026,1 drink,1150,22,178,43,2,150,32,960,155,
+Sonic,"Peanut Butter Shake, Mini",2026,1 drink,440,9,51,23,1,43,13,330,45,
+Sonic,"Peanut Butter Shake, Small",2026,1 drink,630,14,83,30,1,70,17,530,80,
+Sonic,"Peanut Butter Shake, Medium",2026,1 drink,840,19,103,43,2,86,22,700,100,
+Sonic,"Peanut Butter Shake, Large",2026,1 drink,1240,29,154,63,3,128,30,1070,155,
+Sonic,"Strawberry Shake, Mini",2026,1 drink,360,6,54,14,0,47,11,270,45,
+Sonic,"Strawberry Shake, Small",2026,1 drink,560,11,85,21,0,74,16,460,80,
+Sonic,"Strawberry Shake, Medium",2026,1 drink,690,14,108,25,1,94,18,580,100,
+Sonic,"Strawberry Shake, Large",2026,1 drink,1010,21,162,36,1,140,26,880,155,
+Sonic,"Vanilla Shake, Mini",2026,1 drink,370,7,53,15,0,46,12,290,50,
+Sonic,"Vanilla Shake, Small",2026,1 drink,570,12,85,22,0,74,17,490,85,
+Sonic,"Vanilla Shake, Medium",2026,1 drink,710,15,107,27,0,92,20,630,110,
+Sonic,"Vanilla Shake, Large",2026,1 drink,1040,23,160,39,0,137,28,960,170,
+Sonic,"Cheesecake Shake, Mini",2026,1 drink,400,7,60,16,0,49,12,400,45,
+Sonic,"Cheesecake Shake, Small",2026,1 drink,600,12,92,23,0,76,16,600,80,
+Sonic,"Cheesecake Shake, Medium",2026,1 drink,750,14,117,27,0,96,19,820,100,
+Sonic,"Cheesecake Shake, Large",2026,1 drink,1090,22,173,39,0,142,27,1240,155,
+Sonic,"Oreo Cheesecake Shake, Mini",2026,1 drink,510,7,77,20,1,58,13,520,45,
+Sonic,"Oreo Cheesecake Shake, Small",2026,1 drink,750,12,115,29,1,88,18,770,80,
+Sonic,"Oreo Cheesecake Shake, Medium",2026,1 drink,940,15,146,35,2,112,22,1050,100,
+Sonic,"Oreo Cheesecake Shake, Large",2026,1 drink,1320,22,209,48,2,162,30,1510,155,
+Sonic,"Oreo Chocolate Shake, Mini",2026,1 drink,480,7,72,20,1,57,13,460,45,
+Sonic,"Oreo Chocolate Shake, Small",2026,1 drink,680,12,103,27,1,84,18,660,80,
+Sonic,"Oreo Chocolate Shake, Medium",2026,1 drink,910,15,141,35,3,112,23,940,100,
+Sonic,"Oreo Chocolate Shake, Large",2026,1 drink,1290,22,203,49,4,162,31,1370,155,
+Sonic,"Oreo Peanut Butter Shake, Mini",2026,1 drink,540,9,68,28,2,53,14,450,45,
+Sonic,"Oreo Peanut Butter Shake, Small",2026,1 drink,740,14,99,35,2,79,19,650,80,
+Sonic,"Oreo Peanut Butter Shake, Medium",2026,1 drink,1030,20,133,51,3,103,24,930,100,
+Sonic,"Oreo Peanut Butter Shake, Large",2026,1 drink,1480,30,190,73,4,148,33,1340,155,
+Sonic,"Strawberry Cheesecake Shake, Mini",2026,1 drink,420,7,66,16,1,54,12,400,45,
+Sonic,"Strawberry Cheesecake Shake, Small",2026,1 drink,620,12,97,23,1,81,16,600,80,
+Sonic,"Strawberry Cheesecake Shake, Medium",2026,1 drink,790,14,128,27,1,107,19,830,100,
+Sonic,"Strawberry Cheesecake Shake, Large",2026,1 drink,1160,22,190,39,2,158,27,1250,155,
+Sonic,"All Natural Lemonade, Wacky Pack",2026,1 drink,100,0,27,0,0,25,0,0,0,
+Sonic,"All Natural Lemonade, Small",2026,1 drink,160,0,42,0,0,38,0,0,0,
+Sonic,"All Natural Lemonade, Medium",2026,1 drink,270,0,69,0,0,64,0,0,0,
+Sonic,"All Natural Lemonade, Large",2026,1 drink,400,0,105,0,0,97,0,10,0,
+Sonic,"All Natural Lemonade, RT 44",2026,1 drink,540,0,142,0,0,131,0,10,0,
+Sonic,"Coca Cola, Wacky Pack",2026,1 drink,70,0,18,0,0,18,0,15,0,
+Sonic,"Coca Cola, Small",2026,1 drink,100,0,28,0,0,28,0,25,0,
+Sonic,"Coca Cola, Medium",2026,1 drink,170,0,47,0,0,47,0,40,0,
+Sonic,"Coca Cola, Large",2026,1 drink,260,0,71,0,0,71,0,65,0,
+Sonic,"Coca Cola, RT 44",2026,1 drink,350,0,96,0,0,96,0,85,0,
+Sonic,"Coca Cola Zero Sugar, Wacky Pack",2026,1 drink,0,0,0,0,0,0,0,15,0,
+Sonic,"Coca Cola Zero Sugar, Small",2026,1 drink,0,0,0,0,0,0,0,25,0,
+Sonic,"Coca Cola Zero Sugar, Medium",2026,1 drink,0,0,0,0,0,0,0,40,0,
+Sonic,"Diet Coke, Wacky Pack",2026,1 drink,0,0,0,0,0,0,0,25,0,
+Sonic,"Diet Coke, Small",2026,1 drink,0,0,0,0,0,0,0,40,0,
+Sonic,"Diet Coke, Medium",2026,1 drink,0,0,0,0,0,0,0,65,0,
+Sonic,"Diet Coke, Large",2026,1 drink,0,0,0,0,0,0,0,95,0,
+Sonic,"Diet Coke, RT 44",2026,1 drink,0,0,0,0,0,0,0,130,0,
+Sonic,"Dr Pepper, Wacky Pack",2026,1 drink,60,0,18,0,0,18,0,20,0,
+Sonic,"Dr Pepper, Small",2026,1 drink,100,0,28,0,0,28,0,30,0,
+Sonic,"Dr Pepper, Medium",2026,1 drink,160,0,46,0,0,46,0,55,0,
+Sonic,"Dr Pepper, Large",2026,1 drink,240,0,70,0,0,70,0,80,0,
+Sonic,"Dr Pepper, RT 44",2026,1 drink,330,0,94,0,0,94,0,110,0,
+Sonic,"Diet Dr Pepper, Wacky Pack",2026,1 drink,0,0,0,0,0,0,0,35,0,
+Sonic,"Diet Dr Pepper, Small",2026,1 drink,0,0,0,0,0,0,0,55,0,
+Sonic,"Fanta Orange, Wacky Pack",2026,1 drink,70,0,18,0,0,18,0,15,0,
+Sonic,"Fanta Orange, Small",2026,1 drink,100,0,28,0,0,28,0,25,0,
+Sonic,"Fanta Orange, Medium",2026,1 drink,170,0,47,0,0,47,0,40,0,
+Sonic,"Fanta Orange, Large",2026,1 drink,260,0,71,0,0,71,0,65,0,
+Sonic,"Fanta Orange, RT 44",2026,1 drink,350,0,96,0,0,96,0,85,0,
+Sonic,"Hi C Fruit Punch, Wacky Pack",2026,1 drink,70,0,20,0,0,20,0,35,0,
+Sonic,"Hi C Fruit Punch, Small",2026,1 drink,110,0,31,0,0,31,0,50,0,
+Sonic,"Hi C Fruit Punch, Medium",2026,1 drink,190,0,51,0,0,51,0,85,0,
+Sonic,"Hi C Fruit Punch, Large",2026,1 drink,290,0,77,0,0,77,0,130,0,
+Sonic,"Hi C Fruit Punch, RT 44",2026,1 drink,390,0,105,0,0,105,0,170,0,
+Sonic,"Mello Yello, Wacky Pack",2026,1 drink,70,0,20,0,0,20,0,25,0,
+Sonic,"Mello Yello, Small",2026,1 drink,110,0,31,0,0,31,0,40,0,
+Sonic,"Mello Yello, Medium",2026,1 drink,190,0,51,0,0,51,0,65,0,
+Sonic,"Mello Yello, Large",2026,1 drink,290,0,77,0,0,77,0,95,0,
+Sonic,"Mello Yello, RT 44",2026,1 drink,390,0,105,0,0,105,0,130,0,
+Sonic,"Sprite, Wacky Pack",2026,1 drink,70,0,18,0,0,18,0,35,0,
+Sonic,"Sprite, Small",2026,1 drink,100,0,28,0,0,28,0,50,0,
+Sonic,"Sprite, Medium",2026,1 drink,170,0,47,0,0,47,0,85,0,
+Sonic,"Sprite, Large",2026,1 drink,260,0,71,0,0,71,0,130,0,
+Sonic,"Sprite, RT 44",2026,1 drink,350,0,96,0,0,96,0,170,0,
+Sonic,"Cherry Limeade, Wacky Pack",2026,1 drink,100,0,26,0,0,26,0,40,0,
+Sonic,"Cherry Limeade, Small",2026,1 drink,140,0,36,0,0,36,0,60,0,
+Sonic,"Cherry Limeade, Medium",2026,1 drink,230,0,60,0,0,60,0,100,0,
+Sonic,"Cherry Limeade, Large",2026,1 drink,340,0,90,0,0,89,0,150,0,
+Sonic,"Cherry Limeade, RT 44",2026,1 drink,460,0,120,0,0,120,0,200,0,
+Sonic,"Diet Cherry Limeade, Wacky Pack",2026,1 drink,15,0,2,0,0,2,0,25,0,
+Sonic,"Diet Cherry Limeade, Small",2026,1 drink,15,0,2,0,0,2,0,40,0,
+Sonic,"Diet Cherry Limeade, Medium",2026,1 drink,20,0,2,0,0,2,0,65,0,
+Sonic,"Diet Cherry Limeade, Large",2026,1 drink,20,0,2,0,0,2,0,100,0,
+Sonic,"Diet Cherry Limeade, RT 44",2026,1 drink,25,0,2,0,0,2,0,135,0,
+Sonic,"Limeade, Wacky Pack",2026,1 drink,70,0,18,0,0,18,0,40,0,
+Sonic,"Limeade, Small",2026,1 drink,100,0,27,0,0,27,0,55,0,
+Sonic,"Limeade, Medium",2026,1 drink,170,0,45,0,0,45,0,95,0,
+Sonic,"Limeade, Large",2026,1 drink,260,0,69,0,0,68,0,140,0,
+Sonic,"Limeade, RT 44",2026,1 drink,350,0,93,0,0,92,0,200,0,
+Sonic,"Strawberry Limeade, Wacky Pack",2026,1 drink,90,0,24,0,0,23,0,40,0,
+Sonic,"Strawberry Limeade, Small",2026,1 drink,130,0,33,0,0,32,0,55,0,
+Sonic,"Strawberry Limeade, Medium",2026,1 drink,210,0,56,0,1,54,0,95,0,
+Sonic,"Strawberry Limeade, Large",2026,1 drink,320,0,85,0,1,82,0,150,0,
+Sonic,"Strawberry Limeade, RT 44",2026,1 drink,440,0,114,0,1,111,0,200,0,
+Sonic,"Ocean Water, Wacky Pack",2026,1 drink,80,0,21,0,0,21,0,40,0,
+Sonic,"Ocean Water, Small",2026,1 drink,110,0,31,0,0,31,0,60,0,
+Sonic,"Ocean Water, Medium",2026,1 drink,190,0,53,0,0,53,0,95,0,
+Sonic,"Ocean Water, Large",2026,1 drink,300,0,80,0,0,80,0,150,0,
+Sonic,"Ocean Water, RT 44",2026,1 drink,400,0,108,0,0,108,0,200,0,
+Sonic,Cherry Garnish,2026,1 item,10,0,2,0,0,2,0,0,0,
+Sonic,Honey Mustard,2026,1 item,90,0,6,8,0,4,1.5,170,10,
+Sonic,Ketchup,2026,1 item,10,0,3,0,0,2,0,85,0,
+Sonic,Marinara,2026,1 item,15,0,4,0,0,2,0,135,0,
+Sonic,Mustard,2026,1 item,5,0,0,0,0,0,0,95,0,
+Sonic,Sweet Relish,2026,1 item,10,0,3,0,0,2,0,55,0,
+Sonic,Syrup,2026,1 item,90,0,22,0,0,15,0,0,0,

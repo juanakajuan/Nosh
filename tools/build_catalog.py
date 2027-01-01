@@ -933,23 +933,29 @@ def refresh_restaurants(records: list[dict], facts: Path) -> None:
             if item is None:
                 raise ValueError(f"Unknown or repeated restaurant item: {identity}")
             year = int(row["guide_year"])
-            if year not in (2025, 2026):
+            if year not in (2025, 2026, 2027):
                 raise ValueError(f"Unexpected guide year for {identity}")
 
             label = row["serving"]
             amount, unit = label.split(" ", 1)
             quantity = parse_float(amount)
-            if not quantity or quantity <= 0 or unit not in ("g", "oz", "fl oz", "tortilla"):
+            valid_units = (
+                "g", "oz", "fl oz", "tortilla", "item", "drink",
+                "donut", "bagel", "muffin", "sandwich", "wrap",
+                "fritter", "stick", "coffee roll", "bagel twist",
+            )
+            if not quantity or quantity <= 0 or unit not in valid_units:
                 raise ValueError(f"Invalid serving for {identity}: {label}")
             serving = {"label": label, "scale": 1.0}
             if unit in ("g", "oz"):
                 serving["grams"] = round(quantity * (28.349523125 if unit == "oz" else 1), 2)
 
             # Replace the entire nutrient panel. Never inherit values for the old portion.
-            nutrients = {"potassium": None}
-            for field in ("kcal", "protein", "carbs", "fat", "fiber", "sugar", "satfat", "sodium", "cholesterol"):
-                value = parse_float(row[field])
-                if row[field] == "" and field not in ("kcal", "protein", "carbs", "fat"):
+            nutrients = {}
+            for field in ("kcal", "protein", "carbs", "fat", "fiber", "sugar", "satfat", "sodium", "cholesterol", "potassium"):
+                raw = row.get(field, "")
+                value = parse_float(raw)
+                if raw == "" and field not in ("kcal", "protein", "carbs", "fat"):
                     nutrients[field] = None
                 elif value is None or value < 0:
                     raise ValueError(f"Invalid {field} for {identity}")
