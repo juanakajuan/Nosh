@@ -88,6 +88,16 @@ class RestaurantGuideTests(unittest.TestCase):
         self.assertEqual(self.item["sugar"], 0)
         self.assertEqual(json.loads(self.item["servings"]), [{"label": "8 fl oz", "scale": 1}])
 
+    def test_optional_potassium_and_2027_count_servings(self):
+        header = self.header.rstrip("\n") + ",potassium\n"
+        row = "Chain,Soup,2027,1 donut,270,5,39,11,1,18,4.5,320,0,81\n"
+        item = self.item.copy()
+        self.path.write_text(header + row)
+        catalog.refresh_restaurants([item], self.path)
+        self.assertEqual(item["guide_year"], 2027)
+        self.assertEqual(item["potassium"], 81)
+        self.assertEqual(json.loads(item["servings"]), [{"label": "1 donut", "scale": 1}])
+
     def test_rejects_bad_guides_and_ambiguous_matches(self):
         for rows in (self.row * 2, self.row.replace("Soup", "Soup Kids"),
                      self.row.replace("8 fl oz", "0 g"), self.row.replace(",6,", ",,"),

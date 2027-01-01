@@ -13,6 +13,12 @@ struct LibraryView: View {
   @State private var newFood = false
   @State private var doomedDish: Dish?
   @State private var doomedFood: Food?
+  @State private var recentlyLogged: [String: UUID] = [:]
+  @State private var logCount = 0
+
+  private var targetMeal: Meal {
+    app.store.log(app.day).nextMeal(usual: app.mealsPerDay)
+  }
 
   var body: some View {
     NavigationStack {
@@ -40,6 +46,7 @@ struct LibraryView: View {
         Button("Delete", role: .destructive) { withAnimation(.snappy) { app.store.deleteCustom(food.id) } }
       } message: { _ in Text("Days you already logged keep it.") }
     }
+    .sensoryFeedback(.success, trigger: logCount)
   }
 
   @ViewBuilder private var content: some View {
@@ -49,16 +56,32 @@ struct LibraryView: View {
     case .foods:
       let foods = app.store.customFoods
       if foods.isEmpty { empty("Foods you create or correct live here.", "New food") { newFood = true } }
+      let meal = targetMeal
       ForEach(foods) { item in
-        Button { food = item } label: { LineLabel(line: FoodLine(food: item)) }.buttonStyle(.plain).row()
-          .swipeActions { Button("Delete", systemImage: "trash") { doomedFood = item }.tint(.over) }
+        let line = app.store.line(for: item)
+        HStack(spacing: 4) {
+          Button { food = item } label: { LineLabel(line: line) }
+            .accessibilityHint("Edit food")
+          logButton(key: "food:\(item.id)", name: item.name, meal: meal) {
+            log([line], key: "food:\(item.id)")
+          }
+        }
+        .buttonStyle(.plain).row()
+        .swipeActions { Button("Delete", systemImage: "trash") { doomedFood = item }.tint(.over) }
       }
     case .favorites:
       let favorites = app.store.favorites
       if favorites.isEmpty { empty("Open any food and choose Favorite to keep it here.", nil) {} }
+      let meal = targetMeal
       ForEach(favorites) { known in
-        LineLabel(line: known.line).row()
-          .swipeActions { Button("Remove", systemImage: "star.slash") { withAnimation(.snappy) { app.store.toggleFavorite(known.food) } }.tint(.inkSecondary) }
+        HStack(spacing: 4) {
+          LineLabel(line: known.line)
+          logButton(key: "fav:\(known.id)", name: known.food.name, meal: meal) {
+            log([known.line], key: "fav:\(known.id)")
+          }
+        }
+        .buttonStyle(.plain).row()
+        .swipeActions { Button("Remove", systemImage: "star.slash") { withAnimation(.snappy) { app.store.toggleFavorite(known.food) } }.tint(.inkSecondary) }
       }
     }
   }
@@ -66,22 +89,56 @@ struct LibraryView: View {
   @ViewBuilder private func dishes(_ kind: Dish.Kind, _ hint: String, _ action: String) -> some View {
     let list = app.store.dishes.filter { $0.kind == kind }
     if list.isEmpty { empty(hint, action) { dish = Dish(kind: kind, servings: kind == .recipe ? 4 : 1) } }
+    let meal = targetMeal
     ForEach(list) { item in
-      Button { dish = item } label: {
-        HStack(spacing: 12) {
-          FoodIcon(dish: item)
-          VStack(alignment: .leading, spacing: 5) {
-            Text(item.name)
-            Text(kind == .meal ? item.lines.map(\.food.name).formatted(.list(type: .and)) : "Makes \(item.servings.short), \(item.lines.count) ingredients")
-              .font(.detail).foregroundStyle(Color.inkSecondary).lineLimit(1)
-            MacroLine(nutrients: item.perServing)
-          }
-          Spacer(minLength: 12)
-          Text(item.perServing.calories.whole).font(.number)
-        }.padding(.vertical, 12).contentShape(.rect)
+      let key = "dish:\(item.id.uuidString)"
+      HStack(spacing: 4) {
+        Button { dish = item } label: {
+          HStack(spacing: 12) {
+            FoodIcon(dish: item)
+            VStack(alignment: .leading, spacing: 5) {
+              Text(item.name)
+              Text(kind == .meal ? item.lines.map(\.food.name).formatted(.list(type: .and)) : "Makes \(item.servings.short), \(item.lines.count) ingredients")
+                .font(.detail).foregroundStyle(Color.inkSecondary).lineLimit(1)
+              MacroLine(nutrients: item.perServing)
+            }
+            Spacer(minLength: 8)
+            Text(item.perServing.calories.whole).font(.number)
+          }.padding(.vertical, 12).contentShape(.rect)
+        }
+        .accessibilityHint("Edit \(kind == .meal ? "meal" : "recipe")")
+        logButton(key: key, name: item.name, meal: meal) {
+          log(item.logLines, key: key, label: item.name)
+        }
       }
       .buttonStyle(.plain).row()
       .swipeActions { Button("Delete", systemImage: "trash") { doomedDish = item }.tint(.over) }
+    }
+  }
+
+  private func logButton(key: String, name: String, meal: Meal, action: @escaping () -> Void) -> some View {
+    let logged = recentlyLogged[key] != nil
+    return Button(action: action) {
+      Image(systemName: logged ? "checkmark" : "plus")
+        .font(.subheadline.weight(.bold)).contentTransition(.symbolEffect(.replace))
+        .foregroundStyle(logged ? Color.canvas : .ink)
+        .frame(width: 32, height: 32).background(logged ? Color.good : .raised, in: .circle)
+        .frame(width: 48, height: 52, alignment: .trailing).contentShape(.rect)
+    }
+    .accessibilityLabel("Add \(name) to \(meal.name)")
+  }
+
+  private func log(_ lines: [FoodLine], key: String, label: String? = nil) {
+    guard !lines.isEmpty else { return }
+    app.quickAdd(lines, to: targetMeal, on: app.day, label: label)
+    logCount += 1
+    let token = UUID()
+    withAnimation(.snappy) { recentlyLogged[key] = token }
+    Task {
+      try? await Task.sleep(for: .milliseconds(1200))
+      if recentlyLogged[key] == token {
+        withAnimation(.snappy) { recentlyLogged[key] = nil }
+      }
     }
   }
 
